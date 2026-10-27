@@ -10,6 +10,7 @@ import mongoose from 'mongoose';
 import dns from 'dns';
 import { fileURLToPath } from 'url';
 import { put } from '@vercel/blob';
+import { v2 as cloudinary } from 'cloudinary';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -81,52 +82,73 @@ export const invalidateApiCache = (prefix = '') => {
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_placeholder');
 
-// ── Vercel Blob image storage ──
+// ── Product image storage (Cloudinary, with Vercel Blob as fallback) ──
 // Product image/video fields used to be saved as raw base64 data URIs directly inside the
 // MongoDB document. That bloated some product docs to 300KB+ each (vs ~1KB for a normal doc
 // with just an image URL), which is why /api/products queries were taking 40+ seconds — the
 // driver was transferring megabytes of embedded image bytes on every single list request.
-// These helpers intercept base64 data URIs on product create/update and upload them to Vercel
-// Blob instead, storing only the resulting URL in Mongo, so documents stay tiny.
+// These helpers intercept base64 data URIs on product create/update and upload them to
+// Cloudinary instead, storing only the resulting URL in Mongo, so documents stay tiny.
+// If the CLOUDINARY_* env vars aren't set (e.g. not yet added on Vercel), uploads keep going
+// to Vercel Blob as before, so product saves never silently fall back to base64.
+const cloudinaryConfigured = !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
+if (cloudinaryConfigured) {
+  cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET,
+    secure: true
+  });
+}
+
 const isBase64DataUri = (v) => typeof v === 'string' && /^data:[a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+;base64,/.test(v);
 
-const uploadBase64ToBlob = async (dataUri, pathHint) => {
+const uploadBase64Image = async (dataUri, pathHint) => {
   const match = dataUri.match(/^data:([a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
   if (!match) return dataUri;
   const [, contentType, base64] = match;
+  const name = `${pathHint}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  if (cloudinaryConfigured) {
+    // resource_type 'auto' lets the same call handle product videos as well as images
+    const result = await cloudinary.uploader.upload(dataUri, {
+      public_id: `products/${name}`,
+      resource_type: 'auto',
+      overwrite: false
+    });
+    return result.secure_url;
+  }
   const ext = (contentType.split('/')[1] || 'bin').split('+')[0];
   const buffer = Buffer.from(base64, 'base64');
-  const filename = `products/${pathHint}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const blob = await put(filename, buffer, { access: 'public', contentType, addRandomSuffix: false });
+  const blob = await put(`products/${name}.${ext}`, buffer, { access: 'public', contentType, addRandomSuffix: false });
   return blob.url;
 };
 
 // Mutates a product request body in place, replacing any base64 data URI fields
-// (image, images[], images360[], video, weightImages{}) with uploaded Blob URLs.
-const convertProductImagesToBlob = async (body, idHint = `p-${Date.now()}`) => {
+// (image, images[], images360[], video, weightImages{}) with uploaded image URLs.
+const convertProductImages = async (body, idHint = `p-${Date.now()}`) => {
   if (!body || typeof body !== 'object') return body;
 
   if (isBase64DataUri(body.image)) {
-    body.image = await uploadBase64ToBlob(body.image, `${idHint}-main`);
+    body.image = await uploadBase64Image(body.image, `${idHint}-main`);
   }
   if (Array.isArray(body.images)) {
     body.images = await Promise.all(body.images.map((img, i) =>
-      isBase64DataUri(img) ? uploadBase64ToBlob(img, `${idHint}-img${i}`) : img
+      isBase64DataUri(img) ? uploadBase64Image(img, `${idHint}-img${i}`) : img
     ));
   }
   if (Array.isArray(body.images360)) {
     body.images360 = await Promise.all(body.images360.map((img, i) =>
-      isBase64DataUri(img) ? uploadBase64ToBlob(img, `${idHint}-360-${i}`) : img
+      isBase64DataUri(img) ? uploadBase64Image(img, `${idHint}-360-${i}`) : img
     ));
   }
   if (isBase64DataUri(body.video)) {
-    body.video = await uploadBase64ToBlob(body.video, `${idHint}-video`);
+    body.video = await uploadBase64Image(body.video, `${idHint}-video`);
   }
   if (body.weightImages && typeof body.weightImages === 'object') {
     const entries = Object.entries(body.weightImages);
     const converted = await Promise.all(entries.map(async ([k, v]) => [
       k,
-      isBase64DataUri(v) ? await uploadBase64ToBlob(v, `${idHint}-w-${k}`) : v
+      isBase64DataUri(v) ? await uploadBase64Image(v, `${idHint}-w-${k}`) : v
     ]));
     body.weightImages = Object.fromEntries(converted);
   }
@@ -773,9 +795,9 @@ app.post('/api/products', async (req, res) => {
     }
 
     try {
-      await convertProductImagesToBlob(req.body, req.body.id);
+      await convertProductImages(req.body, req.body.id);
     } catch (blobErr) {
-      console.error('Failed to upload product images to Blob, saving as-is:', blobErr.message);
+      console.error('Failed to upload product images, saving as-is:', blobErr.message);
     }
 
     if (sqlAvailable() || mongoose.connection.readyState === 1) {
@@ -817,9 +839,9 @@ app.put('/api/products/:id', async (req, res) => {
     }
 
     try {
-      await convertProductImagesToBlob(req.body, targetId);
+      await convertProductImages(req.body, targetId);
     } catch (blobErr) {
-      console.error('Failed to upload product images to Blob, saving as-is:', blobErr.message);
+      console.error('Failed to upload product images, saving as-is:', blobErr.message);
     }
 
     if (sqlAvailable() || mongoose.connection.readyState === 1) {
