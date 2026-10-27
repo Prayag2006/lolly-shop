@@ -28,3 +28,6 @@ dist-ssr
 
 .vercel
 .env*
+
+# Local copy of Vercel Blob images
+image-backup
