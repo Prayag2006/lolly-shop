@@ -234,6 +234,11 @@ const sqlAvailable = () => sqlReady() || mongoose.connection.readyState === 1;
 // This middleware waits up to 9s for the DB to be ready before processing API requests.
 // This eliminates the race condition that causes 500 errors on first cold-start requests.
 const isServerless = !!(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA || process.env.LAMBDA);
+// EPHEMERAL_FS=true makes a long-running server (a VM or container) handle data the way the
+// serverless deployment does: MongoDB is the only durable store, writes are refused while it
+// is disconnected, and the JSON fallback cache lives in /tmp instead of inside the repo
+// checkout (where it would dirty tracked files and block `git pull` on the server).
+const ephemeralFs = isServerless || process.env.EPHEMERAL_FS === 'true';
 let dbInitialized = false;
 app.use('/api', async (req, res, next) => {
   if (!dbInitialized) {
@@ -259,9 +264,11 @@ app.use('/api', async (req, res, next) => {
 // added while the connection was still (re)establishing (e.g. after the app had been idle).
 //
 // Reads are unaffected — GET requests still serve from the JSON fallback as a read-only cache
-// so browsing keeps working during a brief reconnect. Non-serverless deployments (local dev, or
-// a persistently-running server) are unaffected too, since their JSON fallback is a real file on
-// disk that survives restarts, not ephemeral storage.
+// so browsing keeps working during a brief reconnect. Local dev is unaffected too, since its JSON
+// fallback is a real file on disk that survives restarts. A long-running production server opts
+// in with EPHEMERAL_FS=true: its disk does persist, but a write that landed in the JSON fallback
+// would never reach MongoDB, so an order or product saved during a reconnect would be invisible
+// to every route that reads from MongoDB once the connection is back.
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 // Endpoints that use POST/PUT/DELETE but don't durably write anything new (pure reads, external
 // API calls, or read-only report generation) are exempt — blocking them would break normal
@@ -274,7 +281,7 @@ const WRITE_GUARD_EXEMPT_PATHS = new Set([
   '/newsletter/dispatch'
 ]);
 app.use('/api', async (req, res, next) => {
-  if (!isServerless) return next();
+  if (!ephemeralFs) return next();
   if (!WRITE_METHODS.has(req.method)) return next();
   if (WRITE_GUARD_EXEMPT_PATHS.has(req.path)) return next();
 
@@ -340,9 +347,9 @@ const createMailTransporter = async () => {
 };
 
 // ── LOCAL FILE DATABASE UTILITIES ──
-// Note: isServerless is already declared above in the DB readiness middleware section
+// Note: isServerless / ephemeralFs are already declared above in the DB readiness middleware section
 
-const DATA_DIR = isServerless
+const DATA_DIR = ephemeralFs
   ? path.resolve('/tmp', 'lollyshop-data')
   : path.resolve(__dirname, 'data');
 try {
@@ -684,6 +691,7 @@ app.get('/api/health', (req, res) => {
     database: sqlAvailable() ? 'connected' : 'fallback-json',
     mongoUri: process.env.MONGODB_URI ? 'configured' : 'not-configured',
     serverless: isServerless,
+    ephemeralFs,
     productsCount: products.length,
     version: 'fec326e'
   });
@@ -1304,7 +1312,15 @@ app.delete('/api/orders/:id', async (req, res) => {
 
     if (sqlAvailable()) {
       const deleted = await Order.findOneAndDelete({ id: req.params.id });
-      if (!deleted) return res.status(404).json({ message: 'Order not found' });
+      // GET /api/orders merges MongoDB with the local orders cache (POST /api/orders writes a
+      // copy there), so the cached copy has to go too. Otherwise the deleted order comes back
+      // in the admin list for as long as this process lives — minutes on serverless, but until
+      // the next restart on a long-running server.
+      const cachedOrders = readLocalData('orders.json', []);
+      const remainingOrders = cachedOrders.filter(o => o.id !== req.params.id);
+      const removedFromCache = remainingOrders.length !== cachedOrders.length;
+      if (removedFromCache) writeLocalData('orders.json', remainingOrders);
+      if (!deleted && !removedFromCache) return res.status(404).json({ message: 'Order not found' });
       return res.json({ message: 'Order deleted', id: req.params.id });
     } else {
       let orders = readLocalData('orders.json', []);
@@ -4853,9 +4869,15 @@ app.use((err, req, res, next) => {
 
 
 
-if (process.env.NODE_ENV !== 'production') {
-  app.listen(PORT, () => {
-    console.log(`Express server running on port ${PORT}`);
+// Serverless platforms (Vercel/Netlify) import the exported app and handle requests themselves,
+// so only they skip listen(). This used to check NODE_ENV !== 'production', which meant a
+// normal production server (VM/container) started, connected to MongoDB and then never
+// accepted a single request. HOST is optional: set HOST=127.0.0.1 when a reverse proxy sits in
+// front, so the API port is not reachable from outside the machine.
+if (!isServerless) {
+  const HOST = process.env.HOST || undefined;
+  app.listen(PORT, HOST, () => {
+    console.log(`Express server running on ${HOST || '0.0.0.0'}:${PORT}`);
   });
 }
 
