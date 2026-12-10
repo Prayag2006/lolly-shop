@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "concurrently \"npm run server\" \"vite --host\"",
     "server": "npm run dev --prefix server",
+    "start": "node server/server.js",
     "seed": "npm run seed --prefix server",
     "transfer": "npm run transfer --prefix server",
     "build": "vite build",

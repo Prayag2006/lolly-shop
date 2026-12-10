@@ -1,0 +1,34 @@
+# systemd unit for the Lolly Shop API. Installed by deploy/oracle/setup.sh, which replaces
+# __APP_DIR__ with the real checkout path. Secrets come from <checkout>/.env (read by the app).
+
+[Unit]
+Description=Lolly Shop API (Express)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lollyshop
+Group=lollyshop
+WorkingDirectory=__APP_DIR__
+
+Environment=NODE_ENV=production
+Environment=PORT=5000
+# Only the reverse proxy on this machine may reach the API port.
+Environment=HOST=127.0.0.1
+# MongoDB is the only durable store; the JSON fallback cache goes to /tmp (see server/server.js).
+Environment=EPHEMERAL_FS=true
+
+ExecStart=/usr/bin/node server/server.js
+Restart=always
+RestartSec=3
+
+# The service user owns nothing and cannot sudo. /tmp is private to this service and is
+# emptied on every restart, which is exactly how the fallback cache behaves on serverless.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

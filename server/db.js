@@ -37,6 +37,9 @@ dotenv.config({ path: envPath });
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const isServerless = !!(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA || process.env.LAMBDA);
+// EPHEMERAL_FS=true opts a long-running server (VM/container) into the same data handling as
+// serverless: no SQLite, and the JSON fallback cache in /tmp. See the matching note in server.js.
+const ephemeralFs = isServerless || process.env.EPHEMERAL_FS === 'true';
 
 // Point DNS resolution at Google's public resolvers everywhere, including serverless.
 // Vercel/AWS Lambda's default resolver was intermittently failing to reach one of the Atlas
@@ -53,7 +56,7 @@ try {
 
 const require = createRequire(import.meta.url);
 let Database;
-if (!isServerless) {
+if (!ephemeralFs) {
   try {
     // Use a variable for the module name so bundlers (esbuild/Vercel) cannot statically
     // analyze and attempt to bundle this native addon — it must be excluded from the bundle.
@@ -68,7 +71,7 @@ if (!isServerless) {
 // The app will use MongoDB Atlas (primary) or in-memory JSON fallback.
 
 
-const DATA_DIR = isServerless
+const DATA_DIR = ephemeralFs
   ? path.resolve('/tmp', 'lollyshop-data')
   : path.resolve(__dirname, 'data');
 const DB_PATH = path.join(DATA_DIR, 'lollyshop.db');
@@ -89,8 +92,8 @@ const createDataDir = () => {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     
-    // In serverless environments, copy committed data files from the read-only source directory to /tmp
-    if (isServerless) {
+    // In serverless (or EPHEMERAL_FS) environments, copy committed data files from the read-only source directory to /tmp
+    if (ephemeralFs) {
       // Try multiple possible source directories for the bundled data files
       const possibleSrcDirs = [
         path.resolve(__dirname, 'data'),
