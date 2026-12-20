@@ -1886,6 +1886,22 @@ async function computeVerifiedSubtotal(items) {
   return Number(subtotal.toFixed(2));
 }
 
+// Keeps only the fields an order line stores (see orderItemSchema). The checkout sends each cart
+// line as a whole product, and a product's own `_id` is a string like "p-1790232204251", which an
+// order line cannot keep: its `_id` must be a Mongo ObjectId. Saving the cart lines as they came
+// made every card checkout fail ("Failed to initialize payment gateway").
+function toOrderItems(items) {
+  return (Array.isArray(items) ? items : []).map(item => ({
+    id: String(item?.id ?? item?._id ?? ''),
+    name: item?.name,
+    category: item?.category,
+    price: Number(item?.price),
+    selectedWeight: item?.selectedWeight || '100g',
+    quantity: Math.max(1, Math.floor(Number(item?.quantity)) || 1),
+    image: item?.image
+  }));
+}
+
 // Deducts stock for each ordered item against the authoritative Mongo product record. The
 // previous inline version at each call site only matched products whose `id` happened to be a
 // raw 24-char Mongo ObjectId — but every product created through this app has an `id` like
@@ -1964,6 +1980,7 @@ app.post('/api/orders', checkPermission('orders'), async (req, res) => {
         day: 'numeric'
       }),
       ...orderFields,
+      items: toOrderItems(req.body.items),
       id: await generateOrderId(),
       trackingToken: newTrackingToken(),
       shipping: cappedShipping,
@@ -2183,7 +2200,7 @@ app.post('/api/create-checkout-session', async (req, res) => {
         month: 'short',
         day: 'numeric'
       }),
-      items: items || [],
+      items: toOrderItems(items),
       total: verifiedTotal,
       subtotal: verifiedSubtotal,
       couponCode: couponResult.applied || '',
