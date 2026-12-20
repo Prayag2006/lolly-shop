@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
 import { SEO } from '../components/SEO';
+import { STATIC_PAGE_SEO, TERMS_PATH } from '../data/seoDefaults';
 import './TermsOfService.css';
 
 export const TermsOfService = () => {
@@ -14,7 +15,7 @@ export const TermsOfService = () => {
   if (termsPage && termsPage.content?.trim()) {
     return (
       <div className="terms-page container">
-        <SEO title={termsPage.seoTitle || termsPage.title} description={termsPage.seoDescription} />
+        <SEO title={termsPage.seoTitle || termsPage.title} description={termsPage.seoDescription || STATIC_PAGE_SEO.terms.description} canonicalUrl={TERMS_PATH} />
         <div className="glass-card terms-card">
           <h1>{termsPage.title}</h1>
           <div className="custom-page-content-wrapper" dangerouslySetInnerHTML={{ __html: termsPage.content }} />
@@ -25,7 +26,7 @@ export const TermsOfService = () => {
 
   return (
     <div className="terms-page container">
-      <SEO title="Terms of Service - Best Lolly Shop NZ" description="Read our terms of service governing purchases and deliveries under the New Zealand Consumer Guarantees Act." />
+      <SEO title={STATIC_PAGE_SEO.terms.title} description={STATIC_PAGE_SEO.terms.description} canonicalUrl={TERMS_PATH} />
       <div className="glass-card terms-card">
         <h1>Terms of Service</h1>
         <p className="terms-updated">Last Updated: July 2026</p>

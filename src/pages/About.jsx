@@ -3,6 +3,7 @@ import { Sparkles, Heart, ShieldCheck, Compass, Users } from 'lucide-react';
 import { CandyVisual } from '../components/SvgCandies';
 import { useStore } from '../context/StoreContext';
 import { SEO } from '../components/SEO';
+import { STATIC_PAGE_SEO } from '../data/seoDefaults';
 import './About.css';
 
 export const About = () => {
@@ -68,8 +69,8 @@ export const About = () => {
   return (
     <div className="about-page">
       <SEO 
-        title={aboutSettings.seoTitle || "About Us - Best Lolly Shop"} 
-        description={aboutSettings.seoDescription}
+        title={aboutSettings.seoTitle || STATIC_PAGE_SEO.about.title}
+        description={aboutSettings.seoDescription || STATIC_PAGE_SEO.about.description}
         keywords={aboutSettings.metaKeywords}
         image={aboutSettings.ogImage}
       />

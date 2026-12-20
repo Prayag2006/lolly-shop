@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Sparkles, HelpCircle, ChevronDown, ChevronUp, Search } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { SEO } from '../components/SEO';
+import { SITE_ORIGIN, STATIC_PAGE_SEO } from '../data/seoDefaults';
 import './FAQ.css';
 
 export const FAQ = () => {
@@ -54,7 +55,7 @@ export const FAQ = () => {
     faq.category.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const domain = typeof window !== 'undefined' ? window.location.origin : 'https://www.bestlollyshop.co.nz';
+  const domain = SITE_ORIGIN;
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
@@ -92,8 +93,8 @@ export const FAQ = () => {
   return (
     <div className="faq-page">
       <SEO 
-        title="FAQ | Lollies Delivery NZ Questions - Best Lolly Shop"
-        description="Got questions about bulk lollies NZ delivery, payment methods, local Hamilton delivery, or party sweet plans? Find all the answers here."
+        title={STATIC_PAGE_SEO.faq.title}
+        description={STATIC_PAGE_SEO.faq.description}
         schema={schemas}
       />
 

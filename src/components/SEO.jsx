@@ -1,121 +1,107 @@
 import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
+import { SITE_ORIGIN, SITE_NAME, HOME_SEO, absoluteUrl, shareImageUrl } from '../data/seoDefaults';
+
+const upsertTag = (selector, tagName, attributes) => {
+  let tag = document.head.querySelector(selector);
+  if (!tag) {
+    tag = document.createElement(tagName);
+    document.head.appendChild(tag);
+  }
+  Object.entries(attributes).forEach(([name, value]) => tag.setAttribute(name, value));
+  return tag;
+};
+
+const removeTag = (selector) => {
+  const tag = document.head.querySelector(selector);
+  if (tag) tag.remove();
+};
 
 /**
- * Dynamic SEO component that updates document head tags
- * and injects structured JSON-LD schemas inside a React SPA.
+ * Keeps the page's search-engine tags (title, description, canonical link, robots, social
+ * preview tags and JSON-LD structured data) in step with the page being shown.
+ *
+ * The server writes the same tags into the first HTML response for every URL (server/seo.js);
+ * this component takes over once the app has loaded and on every in-app navigation. It updates
+ * the existing tags in place, so there is never more than one of each.
+ *
+ * Pass `noindex` for pages that must stay out of search results (missing pages, search
+ * results, account pages).
  */
-export const SEO = ({ title, description, keywords, canonicalUrl, ogType, ogImage, schema }) => {
+export const SEO = ({ title, description, keywords, canonicalUrl, ogType, ogImage, image, schema, noindex = false }) => {
+  const location = useLocation();
+  const schemaJson = schema ? JSON.stringify(schema) : '';
+  const shareImage = ogImage || image;
+
   useEffect(() => {
-    // 1. Update Document Title
-    document.title = title || "Best Lolly Shop - Best Lolly Shop in NZ & Chocolates in NZ";
+    const pageTitle = title || HOME_SEO.title;
+    const pageDescription = description || HOME_SEO.description;
 
-    // 2. Update Meta Description
-    let metaDescription = document.querySelector('meta[name="description"]');
-    if (!metaDescription) {
-      metaDescription = document.createElement('meta');
-      metaDescription.setAttribute('name', 'description');
-      document.head.appendChild(metaDescription);
+    document.title = pageTitle;
+    upsertTag('meta[name="description"]', 'meta', { name: 'description', content: pageDescription });
+
+    if (keywords) {
+      upsertTag('meta[name="keywords"]', 'meta', { name: 'keywords', content: keywords });
+    } else {
+      removeTag('meta[name="keywords"]');
     }
-    metaDescription.setAttribute('content', description || "Looking for the best lolly shop in NZ? Shop at Best Lolly Shop for lollies, sour sweets, pick & mix, and chocolate in NZ.");
 
-    // 2b. Update Meta Keywords
-    let metaKeywords = document.querySelector('meta[name="keywords"]');
-    if (!metaKeywords) {
-      metaKeywords = document.createElement('meta');
-      metaKeywords.setAttribute('name', 'keywords');
-      document.head.appendChild(metaKeywords);
-    }
-    metaKeywords.setAttribute('content', keywords || "Best lolly shop in nz, lolly shop in nz, chocolate in nz, lollyshop, best lolly shop, chcolate in nz, lolly shop hamilton, candy shop auckland, lolly store christchurch, online lolly shop wellington, lolly shop tauranga, candy store dunedin, lolly shop queenstown, lolly shop rotorua, lolly shop palmerston north, lolly shop nelson, lolly shop new plymouth, lolly shop napier, kiwi lollies, sour lollies nz, sour straps nz, gummy bears nz, jet plane lollies, buy chocolate online nz, imported chocolates nz, american candy nz, uk sweets nz, freeze dried candy nz, lolly gift box nz, bulk lollies nz, vegan lollies nz, sugar free lollies nz, buy lollies online new zealand, north island lolly delivery, south island lolly delivery");
-
-    // 3. Update Canonical URL
-    let canonical = document.querySelector('link[rel="canonical"]');
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.setAttribute('rel', 'canonical');
-      document.head.appendChild(canonical);
-    }
-    
-    // Clean URL parameters except category/search for SEO canonicalization
-    const getCleanCanonical = () => {
-      if (canonicalUrl) return canonicalUrl;
-      if (typeof window === 'undefined') return "https://www.bestlollyshop.co.nz";
-      try {
-        const url = new URL(window.location.href);
-        const cleanParams = new URLSearchParams();
-        ['category', 'search'].forEach(param => {
-          if (url.searchParams.has(param)) {
-            cleanParams.set(param, url.searchParams.get(param));
-          }
-        });
-        url.search = cleanParams.toString();
-        return url.toString();
-      } catch (e) {
-        return window.location.href;
-      }
-    };
-    
-    const canonicalHref = getCleanCanonical();
-    canonical.setAttribute('href', canonicalHref);
-
-    // 4. Update Open Graph Meta Tags
-    const ogTags = {
-      'og:title': title || "Best Lolly Shop",
-      'og:description': description || "Shop the finest selection of lollies online.",
-      'og:type': ogType || 'website',
-      'og:url': canonicalHref,
-      'og:image': ogImage || `${window.location.origin}/logo.png`,
-      'og:site_name': 'Best Lolly Shop'
-    };
-
-    Object.entries(ogTags).forEach(([property, content]) => {
-      let tag = document.querySelector(`meta[property="${property}"]`);
-      if (!tag) {
-        tag = document.createElement('meta');
-        tag.setAttribute('property', property);
-        document.head.appendChild(tag);
-      }
-      tag.setAttribute('content', content);
+    upsertTag('meta[name="robots"]', 'meta', {
+      name: 'robots',
+      content: noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large'
     });
 
-    // 5. Update Twitter Card Meta Tags
+    // Canonical: always on the main www address. Only "category" changes what the page shows
+    // in a way worth indexing; tracking and sort parameters are dropped.
+    let canonicalHref = canonicalUrl ? absoluteUrl(canonicalUrl) : '';
+    if (!canonicalHref) {
+      const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : '/';
+      const category = new URLSearchParams(location.search).get('category');
+      canonicalHref = `${SITE_ORIGIN}${path}${category ? `?category=${encodeURIComponent(category)}` : ''}`;
+    }
+    if (noindex) {
+      // A page we ask search engines to drop should not also name itself as the page to keep.
+      removeTag('link[rel="canonical"]');
+    } else {
+      upsertTag('link[rel="canonical"]', 'link', { rel: 'canonical', href: canonicalHref });
+    }
+
+    const imageUrl = shareImageUrl(shareImage);
+    const ogTags = {
+      'og:site_name': SITE_NAME,
+      'og:locale': 'en_NZ',
+      'og:type': ogType || 'website',
+      'og:title': pageTitle,
+      'og:description': pageDescription,
+      'og:url': canonicalHref,
+      'og:image': imageUrl
+    };
+    Object.entries(ogTags).forEach(([property, content]) => {
+      upsertTag(`meta[property="${property}"]`, 'meta', { property, content });
+    });
+
     const twitterTags = {
       'twitter:card': 'summary_large_image',
-      'twitter:title': title || "Best Lolly Shop",
-      'twitter:description': description || "Shop the finest selection of lollies online.",
-      'twitter:image': ogImage || `${window.location.origin}/logo.png`
+      'twitter:title': pageTitle,
+      'twitter:description': pageDescription,
+      'twitter:image': imageUrl
     };
-
     Object.entries(twitterTags).forEach(([name, content]) => {
-      let tag = document.querySelector(`meta[name="${name}"]`);
-      if (!tag) {
-        tag = document.createElement('meta');
-        tag.setAttribute('name', name);
-        document.head.appendChild(tag);
-      }
-      tag.setAttribute('content', content);
+      upsertTag(`meta[name="${name}"]`, 'meta', { name, content });
     });
 
-    // 6. Inject Schema JSON-LD Script
-    let schemaScript = document.getElementById('seo-schema-jsonld');
-    if (schemaScript) {
-      schemaScript.remove();
+    // Page-specific structured data. The site-wide block (shop + website) is a separate script
+    // written by the server / index.html and is left alone.
+    const existing = document.getElementById('seo-schema-jsonld');
+    if (existing) existing.remove();
+    if (schemaJson) {
+      const script = document.createElement('script');
+      script.id = 'seo-schema-jsonld';
+      script.type = 'application/ld+json';
+      script.textContent = schemaJson;
+      document.head.appendChild(script);
     }
-    if (schema) {
-      schemaScript = document.createElement('script');
-      schemaScript.setAttribute('id', 'seo-schema-jsonld');
-      schemaScript.setAttribute('type', 'application/ld+json');
-      schemaScript.textContent = JSON.stringify(schema);
-      document.head.appendChild(schemaScript);
-    }
-
-    return () => {
-      // Cleanup schema scripts on route transitions
-      const currentSchema = document.getElementById('seo-schema-jsonld');
-      if (currentSchema) {
-        currentSchema.remove();
-      }
-    };
-  }, [title, description, canonicalUrl, ogType, ogImage, schema]);
+  }, [title, description, keywords, canonicalUrl, ogType, shareImage, schemaJson, noindex, location.pathname, location.search]);
 
   return null;
 };

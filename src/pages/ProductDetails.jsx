@@ -5,6 +5,7 @@ import { useStore } from '../context/StoreContext';
 import { CandyVisual } from '../components/SvgCandies';
 import { SEO } from '../components/SEO';
 import { getProductSlugUrl, getProductIdFromSlug } from '../utils/productUtils';
+import { SITE_ORIGIN, getProductSeo, buildProductSchemas } from '../data/seoDefaults';
 import './ProductDetails.css';
 
 export const ProductDetails = () => {
@@ -152,97 +153,17 @@ export const ProductDetails = () => {
     })
     .slice(0, 5); // Display 5 recommendation cards
 
-  const seoTitle = `${product.name} NZ | Buy Online at Best Lolly Shop`;
-  const seoDescription = `Buy premium ${product.name} online at Best Lolly Shop New Zealand. Available in sizes 100g, 250g, 500g, and 1kg with fast courier delivery.`;
-
-  const domain = typeof window !== 'undefined' ? window.location.origin : 'https://www.bestlollyshop.co.nz';
-  const productSchema = {
-    "@context": "https://schema.org/",
-    "@type": "Product",
-    "name": product.name,
-    "image": [
-      product.image || 'https://images.unsplash.com/photo-1581798459219-318e76aecc7b?auto=format&fit=crop&q=80&w=600'
-    ],
-    "description": product.description || `Buy delicious ${product.name} online from Best Lolly Shop, New Zealand. Available in multiple sizes.`,
-    "sku": `BLS-${product.id}`,
-    "brand": {
-      "@type": "Brand",
-      "name": "Best Lolly Shop"
-    },
-    "offers": {
-      "@type": "Offer",
-      "url": typeof window !== 'undefined' ? window.location.href : `${domain}${getProductSlugUrl(product)}`,
-      "priceCurrency": "NZD",
-      "price": currentPrice.toFixed(2),
-      "priceValidUntil": "2027-12-31",
-      "itemCondition": "https://schema.org/NewCondition",
-      "availability": product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"
-    }
-  };
-
-  if (product.reviews && product.reviews.length > 0) {
-    const totalRating = product.reviews.reduce((sum, r) => sum + r.rating, 0);
-    const avgRating = (totalRating / product.reviews.length).toFixed(1);
-    
-    productSchema.aggregateRating = {
-      "@type": "AggregateRating",
-      "ratingValue": avgRating,
-      "reviewCount": product.reviews.length
-    };
-    
-    productSchema.review = product.reviews.map((r) => ({
-      "@type": "Review",
-      "author": {
-        "@type": "Person",
-        "name": r.name || "Anonymous"
-      },
-      "datePublished": r.date || new Date().toISOString().split('T')[0],
-      "reviewBody": r.comment || "",
-      "reviewRating": {
-        "@type": "Rating",
-        "ratingValue": r.rating
-      }
-    }));
-  } else {
-    productSchema.aggregateRating = {
-      "@type": "AggregateRating",
-      "ratingValue": "4.8",
-      "reviewCount": "5"
-    };
-  }
-
-  const breadcrumbSchema = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "name": "Home",
-        "item": domain
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "name": "Shop",
-        "item": `${domain}/shop`
-      },
-      {
-        "@type": "ListItem",
-        "position": 3,
-        "name": product.name,
-        "item": `${domain}${getProductSlugUrl(product)}`
-      }
-    ]
-  };
-
-  const productSchemas = [productSchema, breadcrumbSchema];
+  // Title, description and structured data come from the shared builders the server also uses
+  // for the first HTML response (server/seo.js), so search engines see the same thing either way.
+  const { title: seoTitle, description: seoDescription } = getProductSeo(product);
+  const productSchemas = buildProductSchemas(product);
 
   return (
     <div className="product-details-page">
-      <SEO 
+      <SEO
         title={seoTitle}
         description={seoDescription}
+        canonicalUrl={`${SITE_ORIGIN}${getProductSlugUrl(product)}`}
         ogImage={product.image}
         ogType="product"
         schema={productSchemas}

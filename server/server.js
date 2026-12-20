@@ -26,6 +26,7 @@ import { ensureDatabase, sqlReady, mongoReady, Product, User, Order, Contact, Br
 import Stripe from 'stripe';
 import { initialProducts, initialBrands, defaultUsers, defaultTestimonials } from './fallbackData.js';
 import { sanitizeFestivalThemes } from './festivals.js';
+import { createSeo } from './seo.js';
 
 const ensureMongoConnected = async (timeoutMs = 3000) => {
   if (mongoose.connection.readyState === 1) return true;
@@ -5168,6 +5169,66 @@ app.post('/api/database-restore', checkPermission('settings'), async (req, res) 
     res.status(500).json({ message: 'Error restoring database', error: error.message });
   }
 });
+
+// ── SEARCH ENGINES: SITEMAP + PER-PAGE <head> (see server/seo.js) ──
+// Reads only what search engines need, from the same sources the public storefront routes use,
+// so the sitemap and page tags describe exactly what a shopper would see.
+const plainDoc = (doc) => (doc && typeof doc.toObject === 'function' ? doc.toObject() : doc);
+
+const loadSeoData = async () => {
+  const usesMongo = Boolean(process.env.MONGODB_URI);
+  if (usesMongo) await ensureMongoConnected(3000);
+
+  if (mongoose.connection.readyState === 1) {
+    const [products, settings, customPages, redirects] = await Promise.all([
+      Product.find()
+        .select('id name category mainCategory price weightPrices sku image images description seoTitle seoDescription inStock reviews createdAt updatedAt')
+        .maxTimeMS(8000)
+        .lean(),
+      Settings.findOne({ key: 'main_settings' }).select('contactUs aboutUs seoOverrides').maxTimeMS(8000).lean(),
+      CustomPage.find().select('slug title content enabled seoTitle seoDescription').maxTimeMS(8000).lean(),
+      Redirect.find().maxTimeMS(8000).lean()
+    ]);
+    return {
+      authoritative: true,
+      products: products.map((p) => ({ ...p, id: String(p.id || p._id || '') })),
+      settings: settings || defaultSettings,
+      customPages,
+      redirects
+    };
+  }
+
+  // No MongoDB connection. With no database configured at all (local development) the local
+  // store is the real data. With one configured but unreachable it is only a stand-in, and the
+  // SEO layer must not announce a real product as "not found" on the strength of it.
+  const useSql = sqlAvailable();
+  return {
+    authoritative: !usesMongo,
+    products: readLocalData('products.json', seededProducts),
+    settings: (useSql ? plainDoc(await Settings.findOne({ key: 'main_settings' })) : readLocalData('settings.json', defaultSettings)) || defaultSettings,
+    customPages: (useSql ? await CustomPage.find() : readLocalData('custompages.json', [])).map(plainDoc),
+    redirects: (useSql ? await Redirect.find() : readLocalData('redirects.json', [])).map(plainDoc)
+  };
+};
+
+const DIST_DIR = path.resolve(__dirname, '../dist');
+const seo = createSeo({ loadData: loadSeoData, distDir: DIST_DIR });
+
+app.get(['/sitemap.xml', '/api/sitemap.xml'], seo.sitemapHandler);
+
+// In production the reverse proxy serves the built files itself and only page requests reach
+// this point. Serving them here too means the server also works on its own (a local
+// production-style preview, or a setup without a proxy in front).
+if (fs.existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR, { index: false }));
+}
+app.use(seo.pageHandler);
+
+// Load the catalogue once at start-up, so the first visitor (or crawler) is not the one who
+// waits for it. Serverless instances are short-lived and load it on demand instead.
+if (!isServerless) {
+  Promise.resolve(mongoReady).catch(() => {}).then(() => seo.refresh());
+}
 
 // ── UNMATCHED API ROUTE 404 HANDLER ──
 app.use('/api/*', (req, res) => {

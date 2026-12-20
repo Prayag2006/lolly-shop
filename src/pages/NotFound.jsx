@@ -6,7 +6,7 @@ import './CustomPage.css';
 export const NotFound = () => {
   return (
     <div className="custom-cms-page container">
-      <SEO title="Page Not Found - Best Lolly Shop NZ" description="The requested page could not be found." />
+      <SEO title="Page Not Found - Best Lolly Shop NZ" description="The requested page could not be found." noindex />
       <div className="glass-card custom-cms-card not-found-card">
         <div className="not-found-icon">🍬</div>
         <h1>404 - Sweet Page Not Found</h1>
