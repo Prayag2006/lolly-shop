@@ -25,10 +25,12 @@ import {
   Truck,
   HelpCircle,
   Layout,
-  Link2
+  Link2,
+  PartyPopper
 } from 'lucide-react';
 import { CandyVisual } from '../components/SvgCandies';
 import { AdminEnterpriseTabs } from './AdminEnterpriseTabs';
+import { AdminFestivalThemes } from './AdminFestivalThemes';
 import './Admin.css';
 
 const CourierTrackingCell = ({ ord, updateOrderDelivery }) => {
@@ -1126,6 +1128,16 @@ export const Admin = () => {
             >
               <Grid size={18} />
               <span>CMS Theme & Branding</span>
+            </button>
+          )}
+            {/* Saving this needs the same 'settings' permission the server checks for it */}
+            {hasAccess('settings') && (
+            <button
+              className={`admin-nav-item ${activeTab === 'festival-themes' ? 'active' : ''}`}
+              onClick={() => setActiveTab('festival-themes')}
+            >
+              <PartyPopper size={18} />
+              <span>Festival Themes</span>
             </button>
           )}
             {hasAccess('media-library') && (
@@ -5280,6 +5292,8 @@ export const Admin = () => {
               </form>
             </div>
           )}
+
+          {activeTab === 'festival-themes' && hasAccess('settings') && <AdminFestivalThemes />}
 
           {activeTab === 'media-library' && (
             <div className="admin-tab-content">

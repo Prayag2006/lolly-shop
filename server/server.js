@@ -25,6 +25,7 @@ try {
 import { ensureDatabase, sqlReady, mongoReady, Product, User, Order, Contact, Brand, Testimonial, Settings, Category, Media, Offer, AuditLog, BlogPost, Redirect, NewsletterSubscriber, CustomPage } from './db.js';
 import Stripe from 'stripe';
 import { initialProducts, initialBrands, defaultUsers, defaultTestimonials } from './fallbackData.js';
+import { sanitizeFestivalThemes } from './festivals.js';
 
 const ensureMongoConnected = async (timeoutMs = 3000) => {
   if (mongoose.connection.readyState === 1) return true;
@@ -669,6 +670,8 @@ const defaultSettings = {
     showSearch: true,
     logoText: 'Best Lolly Shop'
   },
+  // No festival active, every festival's extras on and its default greeting pop-up ready.
+  festivalThemes: sanitizeFestivalThemes({}),
   seoOverrides: {}
 };
 
@@ -4028,6 +4031,39 @@ app.put('/api/settings', checkPermission('settings'), async (req, res) => {
     }
   } catch (error) {
     res.status(400).json({ message: 'Error updating settings', error: error.message });
+  }
+});
+
+// Festival themes (admin panel → "Festival Themes" tab): which festival is on, each
+// festival's animated extras and its offer pop-up.
+// A dedicated endpoint on purpose: it only ever writes its own `festivalThemes` field, so
+// flipping a switch can never overwrite other settings (SMTP password, menus, hero slides…)
+// with a stale copy held by the browser, the way re-sending the whole settings object could.
+app.put('/api/settings/festival-themes', checkPermission('settings'), async (req, res) => {
+  try {
+    // Rebuilt field by field from the request — see sanitizeFestivalThemes in festivals.js.
+    // The admin screen always sends the complete object (all festivals), and the result
+    // replaces the stored one as a whole; anything left out goes back to its default.
+    const festivalThemes = sanitizeFestivalThemes(req.body);
+
+    invalidateApiCache('settings');
+    if (sqlAvailable()) {
+      await Settings.findOneAndUpdate(
+        { key: 'main_settings' },
+        { festivalThemes },
+        { new: true, upsert: true }
+      );
+    } else {
+      const current = readLocalData('settings.json', defaultSettings);
+      writeLocalData('settings.json', { ...current, festivalThemes });
+    }
+    // Clear again after the write, in case a storefront request re-cached the old value meanwhile.
+    invalidateApiCache('settings');
+
+    await logAudit(req, 'UPDATE_FESTIVAL_THEMES', `Festival theme now: ${festivalThemes.active || 'none (normal site)'}`);
+    res.json({ festivalThemes });
+  } catch (error) {
+    res.status(400).json({ message: 'Error updating festival themes', error: error.message });
   }
 });
 

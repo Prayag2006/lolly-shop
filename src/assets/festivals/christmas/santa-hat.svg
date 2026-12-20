@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 56">
+  <!-- Santa hat that sits on the corner of the header logo. -->
+  <path d="M8 42 Q14 10 40 6 Q57 5 60 27 Q51 16 43 20 Q51 30 53 42 Z" fill="#d42426"/>
+  <path d="M40 6 Q57 5 60 27 Q51 16 43 20 Q46 12 40 6 Z" fill="#b51d1f"/>
+  <rect x="3" y="38" width="55" height="13" rx="6.5" fill="#ffffff" stroke="#e3eaf2" stroke-width="1"/>
+  <circle cx="60" cy="29" r="6.5" fill="#ffffff" stroke="#e3eaf2" stroke-width="1"/>
+</svg>

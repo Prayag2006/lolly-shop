@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="34" viewBox="0 0 120 34" preserveAspectRatio="none">
+  <!-- One repeatable 120px tile of spring grass (both ends meet at the same height).
+       preserveAspectRatio="none" lets the tile fill its box exactly, so no gaps can open up
+       between tiles when the strip is scaled. -->
+  <defs>
+    <linearGradient id="blades" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8be28b"/>
+      <stop offset="1" stop-color="#3fb950"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 34 V18 L6 8 L11 20 L17 6 L23 19 L29 10 L35 21 L41 7 L47 20 L53 11 L59 22 L65 6 L71 19 L77 10 L83 21 L89 7 L95 20 L101 11 L107 21 L113 8 L120 18 V34 Z" fill="#2ea043" opacity=".55"/>
+  <path d="M0 34 V16 L4 6 L8 18 L13 4 L18 17 L22 9 L27 19 L32 5 L37 18 L42 8 L47 20 L52 3 L57 17 L62 9 L67 19 L72 6 L77 18 L82 4 L87 19 L92 9 L97 17 L102 5 L107 19 L112 8 L116 18 L120 16 V34 Z" fill="url(#blades)"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 60">
+  <!-- A pair of bunny ears that sit on top of the header logo. -->
+  <g transform="rotate(-14 22 58)">
+    <ellipse cx="22" cy="31" rx="9" ry="26" fill="#ffffff" stroke="#d9c7cf" stroke-width="1.5"/>
+    <ellipse cx="22" cy="33" rx="4.5" ry="18" fill="#f9b4c8"/>
+  </g>
+  <g transform="rotate(14 42 58)">
+    <ellipse cx="42" cy="31" rx="9" ry="26" fill="#ffffff" stroke="#d9c7cf" stroke-width="1.5"/>
+    <ellipse cx="42" cy="33" rx="4.5" ry="18" fill="#f9b4c8"/>
+  </g>
+</svg>

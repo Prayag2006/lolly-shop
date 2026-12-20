@@ -1,0 +1,223 @@
+/* Christmas — decorations shown while <html> has the `festival-christmas` class.
+   See shared.css for the rules every festival follows (nothing here touches shop colours). */
+
+
+/* ── Header: Santa hat on the logo ── */
+
+html.festival-christmas .navbar .logo-link {
+  position: relative;
+}
+
+/* Sized in % of the logo so the hat shrinks with the logo on small screens. */
+html.festival-christmas .navbar .logo-link::before {
+  content: '';
+  position: absolute;
+  left: 8%;
+  top: -15%;
+  width: 53%;
+  aspect-ratio: 68 / 56;
+  background: url('../../assets/festivals/christmas/santa-hat.svg') center / contain no-repeat;
+  transform: rotate(-24deg);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.2));
+  pointer-events: none;
+  z-index: 2;
+}
+
+
+/* ── Home page hero ── */
+
+/* Floating bubbles: swap the candy icons for Christmas ones. */
+html.festival-christmas .floating-glass-bubble > span {
+  display: none;
+}
+
+/* Emoji written as escape codes so they can't be garbled by a file-encoding mix-up:
+   tree, gift, snowman, bell, Santa. */
+html.festival-christmas .floating-glass-bubble.bubble-1::after { content: '\1F384'; }
+html.festival-christmas .floating-glass-bubble.bubble-2::after { content: '\1F381'; }
+html.festival-christmas .floating-glass-bubble.bubble-3::after { content: '\26C4'; }
+html.festival-christmas .floating-glass-bubble.bubble-4::after { content: '\1F514'; }
+html.festival-christmas .floating-glass-bubble.bubble-5::after { content: '\1F385'; }
+
+/* Hero picture: a cap of snow along its top edge. The card normally clips its overflow, but
+   the picture inside has its own rounded corners, so letting the snow poke out is safe. */
+html.festival-christmas .showcase-image-container {
+  position: relative;
+  overflow: visible;
+}
+
+html.festival-christmas .showcase-image-container::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: -14px;
+  height: 36px;
+  background: url('../../assets/festivals/christmas/snow-cap.svg') center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 2px rgba(70, 120, 190, 0.4));
+  pointer-events: none;
+  z-index: 3;
+}
+
+
+/* ── Small touches around the site ── */
+
+/* A little Christmas tree in front of each section label ("Best Sellers", …). */
+html.festival-christmas .section-header .badge::before {
+  content: '\1F384';
+}
+
+/* Footer: candy-cane stripe along the top edge. */
+html.festival-christmas .footer-section::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 8px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #c8102e 0 14px,
+    #ffffff 14px 28px,
+    #0f7b3f 28px 42px,
+    #ffffff 42px 56px
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+
+/* ── Sky: falling snow ── */
+
+.xmas-flake {
+  background: url('../../assets/festivals/christmas/snowflake.svg') center / contain no-repeat;
+}
+
+.xmas-flake-dot {
+  background: #a9d3f5;
+  border-radius: 50%;
+  box-shadow: 0 0 4px rgba(110, 170, 235, 0.8);
+}
+
+
+/* ── Ground: a bulldozer clearing the snow ── */
+/* One loop is 26s: the bulldozer drives across for the first 58% (15s) while the snow bank
+   is "wiped" away behind its blade, then the bank slowly rises back before the next pass.
+   The bulldozer and the wipe use the same timing so the blade and the snow edge stay together. */
+
+.xmas-ground {
+  height: calc(var(--fx-scale) * 110px);
+}
+
+.xmas-drift {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--fx-scale) * 34px);
+  background: url('../../assets/festivals/christmas/snow-drift.svg') repeat-x left bottom;
+  background-size: calc(var(--fx-scale) * 400px) 100%;
+  animation: xmasDriftClear 26s linear infinite;
+}
+
+/* The blade's front edge sits 153px into the 210px-wide bulldozer, so the snow is hidden up
+   to (bulldozer position + 153px). */
+@keyframes xmasDriftClear {
+  0% {
+    clip-path: inset(-2px 0 0 calc(var(--fx-scale) * -57px));
+    transform: translateY(0);
+  }
+  58% {
+    clip-path: inset(-2px 0 0 calc(100vw + var(--fx-scale) * 153px));
+    transform: translateY(0);
+  }
+  58.01%, 68% {
+    clip-path: inset(-2px 0 0 calc(var(--fx-scale) * -57px));
+    transform: translateY(115%);
+  }
+  100% {
+    clip-path: inset(-2px 0 0 calc(var(--fx-scale) * -57px));
+    transform: translateY(0);
+  }
+}
+
+.xmas-dozer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+  animation: xmasDozerDrive 26s linear infinite;
+}
+
+@keyframes xmasDozerDrive {
+  0% { transform: translateX(calc(var(--fx-scale) * -210px)); }
+  58% { transform: translateX(100vw); }
+  58.01%, 100% { transform: translateX(calc(var(--fx-scale) * -210px)); }
+}
+
+.xmas-dozer-body {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 210px;
+  height: 84px;
+  transform: scale(var(--fx-scale));
+  transform-origin: left bottom;
+}
+
+.xmas-dozer-body svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.18));
+}
+
+.xmas-dozer-chassis {
+  animation: xmasDozerBob 0.32s ease-in-out infinite alternate;
+}
+
+@keyframes xmasDozerBob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-1.6px); }
+}
+
+.xmas-dozer-tread {
+  animation: xmasDozerTread 0.45s linear infinite;
+}
+
+@keyframes xmasDozerTread {
+  to { stroke-dashoffset: -12; }
+}
+
+/* Little puffs of snow thrown up by the blade. */
+.xmas-puff {
+  position: absolute;
+  left: 150px;
+  bottom: 44px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 3px rgba(90, 150, 220, 0.8);
+  animation: xmasPuff 1.1s ease-out infinite;
+}
+
+.xmas-puff-2 {
+  left: 158px;
+  width: 7px;
+  height: 7px;
+  animation-delay: -0.35s;
+}
+
+.xmas-puff-3 {
+  left: 166px;
+  width: 6px;
+  height: 6px;
+  animation-delay: -0.7s;
+}
+
+@keyframes xmasPuff {
+  0% { transform: translate(0, 0) scale(0.7); opacity: 0.95; }
+  100% { transform: translate(34px, -34px) scale(1.25); opacity: 0; }
+}

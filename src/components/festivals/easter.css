@@ -1,0 +1,189 @@
+/* Easter — decorations shown while <html> has the `festival-easter` class.
+   See shared.css for the rules every festival follows (nothing here touches shop colours). */
+
+
+/* ── Header: bunny ears on the logo ── */
+
+html.festival-easter .navbar .logo-link {
+  position: relative;
+}
+
+/* Sized in % of the logo so the ears shrink with the logo on small screens. */
+html.festival-easter .navbar .logo-link::before {
+  content: '';
+  position: absolute;
+  left: 20%;
+  top: -34%;
+  width: 46%;
+  aspect-ratio: 64 / 60;
+  background: url('../../assets/festivals/easter/bunny-ears.svg') center / contain no-repeat;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.15));
+  pointer-events: none;
+  z-index: 2;
+}
+
+
+/* ── Home page hero ── */
+
+/* Floating bubbles: swap the candy icons for Easter ones. */
+html.festival-easter .floating-glass-bubble > span {
+  display: none;
+}
+
+/* Emoji written as escape codes so they can't be garbled by a file-encoding mix-up:
+   rabbit, egg, hatching chick, tulip, basket. */
+html.festival-easter .floating-glass-bubble.bubble-1::after { content: '\1F430'; }
+html.festival-easter .floating-glass-bubble.bubble-2::after { content: '\1F95A'; }
+html.festival-easter .floating-glass-bubble.bubble-3::after { content: '\1F423'; }
+html.festival-easter .floating-glass-bubble.bubble-4::after { content: '\1F337'; }
+html.festival-easter .floating-glass-bubble.bubble-5::after { content: '\1F9FA'; }
+
+/* Hero picture: a bunny peeking over its top edge. The card normally clips its overflow, but
+   the picture inside has its own rounded corners, so letting the bunny poke out is safe. */
+html.festival-easter .showcase-image-container {
+  position: relative;
+  overflow: visible;
+}
+
+html.festival-easter .showcase-image-container::before {
+  content: '';
+  position: absolute;
+  right: 28px;
+  bottom: calc(100% - 7px);
+  width: 108px;
+  aspect-ratio: 120 / 84;
+  background: url('../../assets/festivals/easter/peeking-bunny.svg') center bottom / contain no-repeat;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.14));
+  pointer-events: none;
+  z-index: 3;
+}
+
+
+/* ── Small touches around the site ── */
+
+/* A little hatching chick in front of each section label ("Best Sellers", …). */
+html.festival-easter .section-header .badge::before {
+  content: '\1F423';
+}
+
+/* Footer: a pastel painted-egg stripe along the top edge. */
+html.festival-easter .footer-section::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 8px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #f9a8d4 0 14px,
+    #fde68a 14px 28px,
+    #a7f3d0 28px 42px,
+    #bfdbfe 42px 56px,
+    #ddd6fe 56px 70px
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+
+/* ── Sky: falling flower petals ── */
+
+.easter-petal {
+  border-radius: 80% 0 80% 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.easter-petal-0 { background: #f9a8d4; }
+.easter-petal-1 { background: #fcd34d; }
+.easter-petal-2 { background: #6ee7b7; }
+.easter-petal-3 { background: #93c5fd; }
+.easter-petal-4 { background: #c4b5fd; }
+
+
+/* ── Ground: grass, painted eggs and a hopping bunny ── */
+/* One loop is 24s: the bunny hops across for the first 58% (14s), then the grass is quiet
+   until the next pass. Layers from back to front: eggs, bunny, grass — so the eggs sit in the
+   grass and the bunny's feet disappear into it. */
+
+.easter-ground {
+  height: calc(var(--fx-scale) * 120px);
+}
+
+/* Tall enough that the top half of each egg shows above the grass in front of it. */
+.easter-egg {
+  position: absolute;
+  bottom: calc(var(--fx-scale) * 13px);
+  width: calc(var(--fx-scale) * 30px);
+  line-height: 0;
+  z-index: 1;
+}
+
+.easter-egg svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.easter-bunny {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--fx-scale) * 9px);
+  width: 0;
+  height: 0;
+  z-index: 2;
+  will-change: transform;
+  animation: easterBunnyRun 24s linear infinite;
+}
+
+@keyframes easterBunnyRun {
+  0% { transform: translateX(calc(var(--fx-scale) * -100px)); }
+  58% { transform: translateX(100vw); }
+  58.01%, 100% { transform: translateX(calc(var(--fx-scale) * -100px)); }
+}
+
+.easter-bunny-body {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 92px;
+  height: 75px;
+  transform: scale(var(--fx-scale));
+  transform-origin: left bottom;
+}
+
+.easter-bunny-hop {
+  animation: easterBunnyHop 0.62s ease-in-out infinite;
+}
+
+@keyframes easterBunnyHop {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-22px) rotate(-7deg); }
+}
+
+.easter-bunny-hop svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.16));
+}
+
+.easter-grass {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  /* Same 120:34 shape as the grass picture, so tiles meet edge to edge with no gaps. */
+  height: calc(var(--fx-scale) * 34px);
+  background: url('../../assets/festivals/easter/grass.svg') repeat-x left bottom;
+  background-size: calc(var(--fx-scale) * 120px) 100%;
+  z-index: 3;
+}
+
+
+/* ── Fewer eggs on phones ── */
+
+@media (max-width: 768px) {
+  .easter-egg:nth-child(2n) {
+    display: none;
+  }
+}

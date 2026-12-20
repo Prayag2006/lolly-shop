@@ -1,4 +1,20 @@
 import mongoose from 'mongoose';
+import { FESTIVAL_POPUP_DEFAULTS, FESTIVAL_POPUP_DEFAULT_LINK } from '../festivals.js';
+
+// One festival's settings: two animated extras and its own offer pop-up.
+const festivalFields = (id) => ({
+  sky: { type: Boolean, default: true },
+  ground: { type: Boolean, default: true },
+  popup: {
+    enabled: { type: Boolean, default: true },
+    title: { type: String, default: FESTIVAL_POPUP_DEFAULTS[id].title },
+    description: { type: String, default: FESTIVAL_POPUP_DEFAULTS[id].description },
+    // Must be the code of an active offer (Admin → Offers); empty = greeting only, no coupon.
+    couponCode: { type: String, default: '' },
+    buttonText: { type: String, default: FESTIVAL_POPUP_DEFAULTS[id].buttonText },
+    buttonLink: { type: String, default: FESTIVAL_POPUP_DEFAULT_LINK }
+  }
+});
 
 const settingsSchema = new mongoose.Schema({
   key: { type: String, default: 'main_settings', unique: true },
@@ -266,6 +282,16 @@ const settingsSchema = new mongoose.Schema({
     sticky: { type: Boolean, default: true },
     showSearch: { type: Boolean, default: true },
     logoText: { type: String, default: 'Best Lolly Shop' }
+  },
+
+  // Festival themes — switched from the admin panel ("Festival Themes" tab).
+  // `active` names the one festival that is on ('' = none, the normal site). Each festival
+  // keeps its own extras and pop-up so switching between them never loses what was set up.
+  festivalThemes: {
+    active: { type: String, enum: ['', 'christmas', 'diwali', 'easter'], default: '' },
+    christmas: festivalFields('christmas'),
+    diwali: festivalFields('diwali'),
+    easter: festivalFields('easter')
   },
 
   // Dynamic Page SEO Overrides

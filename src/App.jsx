@@ -10,6 +10,7 @@ import { ChatBot } from './components/ChatBot';
 import { PromoModal } from './components/PromoModal';
 import { CookieConsent } from './components/CookieConsent';
 import { VideoSplash } from './components/VideoSplash';
+import { FestivalTheme } from './components/festivals/FestivalTheme';
 
 import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
@@ -266,6 +267,10 @@ function App() {
           <ChatBot />
           <PromoModal />
           <CookieConsent />
+
+          {/* Festival look and pop-up — renders nothing unless a festival is switched on in
+              Admin → Festival Themes */}
+          <FestivalTheme />
         </div>
       </Router>
     </StoreProvider>

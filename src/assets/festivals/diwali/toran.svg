@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="44" viewBox="0 0 60 44">
+  <!-- One repeatable 60px tile of a toran: a door garland of marigolds and mango leaves. -->
+  <path d="M0 4 H60" stroke="#8a5a1c" stroke-width="2"/>
+
+  <!-- string holding the two marigolds -->
+  <path d="M15 4 V31" stroke="#8a5a1c" stroke-width="1.2"/>
+
+  <!-- orange marigold -->
+  <g fill="#f59e0b">
+    <circle cx="22" cy="14" r="3.2"/><circle cx="19.95" cy="18.95" r="3.2"/><circle cx="15" cy="21" r="3.2"/><circle cx="10.05" cy="18.95" r="3.2"/>
+    <circle cx="8" cy="14" r="3.2"/><circle cx="10.05" cy="9.05" r="3.2"/><circle cx="15" cy="7" r="3.2"/><circle cx="19.95" cy="9.05" r="3.2"/>
+  </g>
+  <circle cx="15" cy="14" r="6" fill="#fbbf24"/>
+  <circle cx="15" cy="14" r="2.6" fill="#ea580c"/>
+
+  <!-- yellow marigold -->
+  <g fill="#fcd34d">
+    <circle cx="21" cy="31" r="2.8"/><circle cx="19.24" cy="35.24" r="2.8"/><circle cx="15" cy="37" r="2.8"/><circle cx="10.76" cy="35.24" r="2.8"/>
+    <circle cx="9" cy="31" r="2.8"/><circle cx="10.76" cy="26.76" r="2.8"/><circle cx="15" cy="25" r="2.8"/><circle cx="19.24" cy="26.76" r="2.8"/>
+  </g>
+  <circle cx="15" cy="31" r="5" fill="#fde68a"/>
+  <circle cx="15" cy="31" r="2.2" fill="#f59e0b"/>
+
+  <!-- mango leaf -->
+  <path d="M45 4 C52 14 51 26 45 36 C39 26 38 14 45 4 Z" fill="#2f9e44"/>
+  <path d="M45 6 V33" stroke="#1f7a33" stroke-width="1"/>
+</svg>

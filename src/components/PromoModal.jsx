@@ -1,118 +1,157 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Gift, Copy, Check } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { normalizeFestivalThemes } from './festivals/festivals';
 import './PromoModal.css';
+
+// "Shown recently" mark for each offer, keyed by its position in settings.popupOffers.
+const lastShownKey = (index) => `lolly_popup_last_shown_${index}`;
+
+// The offers that may be shown on this page right now, each with its position in
+// settings.popupOffers: switched on, inside their start/end dates, meant for this page, and
+// not already shown to this visitor within their "show again after" days.
+const pickEligibleOffers = (popupOffers, pathname, now) =>
+  (popupOffers || [])
+    .map((offer, index) => ({ offer, index }))
+    .filter(({ offer, index }) => {
+      if (!offer || !offer.enabled) return false;
+
+      // Check scheduling dates
+      if (offer.startDate && now < new Date(offer.startDate)) return false;
+      if (offer.endDate && now > new Date(offer.endDate)) return false;
+
+      // Check page targeting
+      if (offer.targetPages && offer.targetPages.length > 0) {
+        const match = offer.targetPages.some(page => page === '*' || page.toLowerCase() === pathname.toLowerCase());
+        if (!match) return false;
+      }
+
+      // Check frequency (don't show if shown recently based on frequencyDays setting)
+      const frequencyDays = offer.frequencyDays || 1;
+      let lastShown = null;
+      try {
+        lastShown = localStorage.getItem(lastShownKey(index));
+      } catch {
+        // Storage unavailable (private browsing etc.) — treat as never shown.
+      }
+      if (lastShown) {
+        const diffDays = (now.getTime() - new Date(lastShown).getTime()) / (1000 * 60 * 60 * 24);
+        if (diffDays < frequencyDays) return false;
+      }
+
+      return true;
+    });
 
 export const PromoModal = () => {
   const { settings } = useStore();
-  const [isOpen, setIsOpen] = useState(false);
+  const { pathname } = useLocation();
+
+  // The offer on screen right now ({ offer, index }) or null. It is kept here rather than
+  // worked out again on every render: the "shown recently" mark is saved the moment an offer
+  // opens, so re-checking the list afterwards would drop the open offer — that used to make
+  // the pop-up vanish by itself at the next background refresh of the page.
+  const [shown, setShown] = useState(null);
   const [copied, setCopied] = useState(false);
-  const [currentOfferIndex, setCurrentOfferIndex] = useState(0);
-  
-  const timerRef = useRef(null);
+
+  const shownRef = useRef(null);       // same as `shown`, readable from timers
+  const queueRef = useRef([]);         // offers still to show on this visit, after the current one
+  const blockedRef = useRef(false);    // admin page, or a festival pop-up has taken over
+  const timerRef = useRef(null);       // waiting to open the next offer
   const autoCloseTimerRef = useRef(null);
 
-  const now = new Date();
-  const currentPath = window.location.pathname;
+  // While a festival is switched on and its own pop-up is enabled, that pop-up takes over
+  // (see festivals/FestivalPopup.jsx) and these normal promotion pop-ups are paused, so
+  // shoppers never get two pop-ups in a row.
+  const festivalThemes = normalizeFestivalThemes(settings?.festivalThemes);
+  const festivalPopupOn = !!festivalThemes.active && festivalThemes[festivalThemes.active].popup.enabled;
+  const onAdmin = pathname.startsWith('/admin');
+  const popupOffers = settings?.popupOffers;
 
-  // Filter popupOffers by scheduling, page targeting, and frequency
-  const activeOffers = (settings?.popupOffers || []).filter((offer, idx) => {
-    if (!offer.enabled) return false;
-
-    // Check scheduling dates
-    if (offer.startDate) {
-      if (now < new Date(offer.startDate)) return false;
-    }
-    if (offer.endDate) {
-      if (now > new Date(offer.endDate)) return false;
-    }
-
-    // Check page targeting
-    if (offer.targetPages && offer.targetPages.length > 0) {
-      const match = offer.targetPages.some(page => {
-        if (page === '*') return true;
-        return page.toLowerCase() === currentPath.toLowerCase();
-      });
-      if (!match) return false;
-    }
-
-    // Check frequency (don't show if shown recently based on frequencyDays setting)
-    const frequencyDays = offer.frequencyDays || 1;
-    const lastShownKey = `lolly_popup_last_shown_${idx}`;
-    const lastShown = localStorage.getItem(lastShownKey);
-    if (lastShown) {
-      const diffMs = now.getTime() - new Date(lastShown).getTime();
-      const diffDays = diffMs / (1000 * 60 * 60 * 24);
-      if (diffDays < frequencyDays) return false;
-    }
-
-    return true;
-  });
-
-  useEffect(() => {
-    if (activeOffers.length === 0 || currentPath.startsWith('/admin')) return;
-
-    // Show the first offer after its configured delay
-    const firstOffer = activeOffers[0];
-    timerRef.current = setTimeout(() => {
-      setCurrentOfferIndex(0);
-      setIsOpen(true);
-      
+  // These helpers only touch refs and state setters, so the copies held by timers set up on an
+  // earlier render still behave correctly.
+  const openOffer = (entry) => {
+    shownRef.current = entry;
+    setShown(entry);
+    try {
       // Save last shown timestamp
-      localStorage.setItem(`lolly_popup_last_shown_0`, now.toISOString());
+      localStorage.setItem(lastShownKey(entry.index), new Date().toISOString());
+    } catch {
+      // Storage unavailable — the offer may simply show again on the next visit.
+    }
 
-      // Handle auto close if configured
-      if (firstOffer.autoCloseSeconds || firstOffer.autoClose) {
-        const secs = firstOffer.autoCloseSeconds || 8;
-        autoCloseTimerRef.current = setTimeout(() => {
-          handleClose();
-        }, secs * 1000);
-      }
-    }, firstOffer.delay || 3000);
-
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
-    };
-  }, [settings, currentPath]);
-
-  const handleClose = () => {
-    setIsOpen(false);
-    if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
-    
-    // Check if there is a next offer to show
-    const nextIndex = currentOfferIndex + 1;
-    if (nextIndex < activeOffers.length && !currentPath.startsWith('/admin')) {
-      const nextOffer = activeOffers[nextIndex];
-      timerRef.current = setTimeout(() => {
-        setCurrentOfferIndex(nextIndex);
-        setIsOpen(true);
-        localStorage.setItem(`lolly_popup_last_shown_${nextIndex}`, new Date().toISOString());
-
-        // Handle auto close for next offer
-        if (nextOffer.autoCloseSeconds || nextOffer.autoClose) {
-          const secs = nextOffer.autoCloseSeconds || 8;
-          autoCloseTimerRef.current = setTimeout(() => {
-            handleClose();
-          }, secs * 1000);
-        }
-      }, nextOffer.delay || 4000);
+    // Handle auto close if configured
+    if (entry.offer.autoCloseSeconds || entry.offer.autoClose) {
+      const secs = entry.offer.autoCloseSeconds || 8;
+      autoCloseTimerRef.current = setTimeout(closeOffer, secs * 1000);
     }
   };
 
+  function closeOffer() {
+    shownRef.current = null;
+    setShown(null);
+    if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
+
+    // Check if there is a next offer to show
+    const [next, ...rest] = queueRef.current;
+    queueRef.current = rest;
+    if (next && !blockedRef.current) {
+      timerRef.current = setTimeout(() => {
+        if (!blockedRef.current && !shownRef.current) openOffer(next);
+      }, next.offer.delay || 4000);
+    }
+  }
+
+  useEffect(() => {
+    blockedRef.current = onAdmin || festivalPopupOn;
+    // The page first draws from the settings it remembered from the last visit, then swaps in
+    // the fresh ones a moment later. If those fresh settings say a festival pop-up has taken
+    // over while one of these is already open, step aside so shoppers don't get two at once.
+    if (festivalPopupOn && shownRef.current) {
+      queueRef.current = [];
+      closeOffer();
+    }
+    // closeOffer only uses refs and setters, so it is deliberately left out of the list.
+  }, [onAdmin, festivalPopupOn]);
+
+  // Show the first offer after its configured delay. Runs again when the offers change or the
+  // shopper moves to another page — but never while an offer is already on screen.
+  useEffect(() => {
+    if (onAdmin || festivalPopupOn || shownRef.current) return undefined;
+
+    const [first, ...rest] = pickEligibleOffers(popupOffers, pathname, new Date());
+    if (!first) return undefined;
+
+    timerRef.current = setTimeout(() => {
+      if (blockedRef.current || shownRef.current) return;
+      queueRef.current = rest;
+      openOffer(first);
+    }, first.offer.delay || 3000);
+
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+    // openOffer only uses refs and setters, so it is deliberately left out of the list.
+  }, [popupOffers, pathname, onAdmin, festivalPopupOn]);
+
+  // Stop the auto-close timer if the pop-up component goes away.
+  useEffect(() => () => {
+    if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
+  }, []);
+
+  const handleClose = closeOffer;
+
   const handleCopyCode = () => {
-    const currentOffer = activeOffers[currentOfferIndex];
-    if (!currentOffer?.code) return;
-    navigator.clipboard.writeText(currentOffer.code);
+    if (!shown?.offer?.code) return;
+    navigator.clipboard.writeText(shown.offer.code);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  if (!isOpen || activeOffers.length === 0 || currentPath.startsWith('/admin')) return null;
+  if (!shown || onAdmin) return null;
 
-  const currentOffer = activeOffers[currentOfferIndex];
-  const { title, description, code, buttonText, buttonLink, image } = currentOffer;
+  const { title, description, code, buttonText, buttonLink, image } = shown.offer;
 
   const handleCtaClick = () => {
     handleClose();

@@ -1,0 +1,209 @@
+/* Diwali — decorations shown while <html> has the `festival-diwali` class.
+   See shared.css for the rules every festival follows (nothing here touches shop colours). */
+
+
+/* ── Header: a lit diya on the logo ── */
+
+html.festival-diwali .navbar .logo-link {
+  position: relative;
+}
+
+/* Sized in % of the logo so the lamp shrinks with the logo on small screens. */
+html.festival-diwali .navbar .logo-link::before {
+  content: '';
+  position: absolute;
+  left: -4%;
+  top: -20%;
+  width: 40%;
+  aspect-ratio: 64 / 60;
+  background: url('../../assets/festivals/diwali/diya-badge.svg') center / contain no-repeat;
+  pointer-events: none;
+  z-index: 2;
+  animation: diwaliLampGlow 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes diwaliLampGlow {
+  from { filter: drop-shadow(0 0 2px rgba(255, 176, 32, 0.55)); }
+  to { filter: drop-shadow(0 0 7px rgba(255, 176, 32, 0.95)); }
+}
+
+
+/* ── Home page hero ── */
+
+/* Floating bubbles: swap the candy icons for Diwali ones. */
+html.festival-diwali .floating-glass-bubble > span {
+  display: none;
+}
+
+/* Emoji written as escape codes so they can't be garbled by a file-encoding mix-up:
+   diya lamp, fireworks, sparkler, sparkles, glowing star. */
+html.festival-diwali .floating-glass-bubble.bubble-1::after { content: '\1FA94'; }
+html.festival-diwali .floating-glass-bubble.bubble-2::after { content: '\1F386'; }
+html.festival-diwali .floating-glass-bubble.bubble-3::after { content: '\1F387'; }
+html.festival-diwali .floating-glass-bubble.bubble-4::after { content: '\2728'; }
+html.festival-diwali .floating-glass-bubble.bubble-5::after { content: '\1F31F'; }
+
+/* Hero picture: a toran (marigold and mango-leaf door garland) hung along its top edge. The
+   card normally clips its overflow, but the picture inside has its own rounded corners, so
+   letting the garland hang over the edge is safe. */
+html.festival-diwali .showcase-image-container {
+  position: relative;
+  overflow: visible;
+}
+
+html.festival-diwali .showcase-image-container::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: -6px;
+  height: 44px;
+  background: url('../../assets/festivals/diwali/toran.svg') repeat-x center top / 60px 44px;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.16));
+  pointer-events: none;
+  z-index: 3;
+}
+
+
+/* ── Small touches around the site ── */
+
+/* A little diya in front of each section label ("Best Sellers", …). */
+html.festival-diwali .section-header .badge::before {
+  content: '\1FA94';
+}
+
+/* Footer: a rangoli-coloured stripe along the top edge. */
+html.festival-diwali .footer-section::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 8px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #f59e0b 0 14px,
+    #db2777 14px 28px,
+    #7c3aed 28px 42px,
+    #fbbf24 42px 56px
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+
+/* ── Sky: firework bursts and twinkling sparkles ── */
+
+/* One burst is a tiny dot whose box-shadows are the sparks; scaling the dot up throws the
+   sparks outward. Each burst takes its colour from `color` (set inline per burst), which the
+   shadows pick up automatically. Most of each cycle is spent invisible, so bursts come and go
+   rather than firing all the time. */
+.diwali-burst {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  box-shadow:
+    46px 0 0 0, 39.8px 23px 0 0, 23px 39.8px 0 0, 0 46px 0 0,
+    -23px 39.8px 0 0, -39.8px 23px 0 0, -46px 0 0 0, -39.8px -23px 0 0,
+    -23px -39.8px 0 0, 0 -46px 0 0, 23px -39.8px 0 0, 39.8px -23px 0 0,
+    24px 10px 0 -1px, 10px 24px 0 -1px, -10px 24px 0 -1px, -24px 10px 0 -1px,
+    -24px -10px 0 -1px, -10px -24px 0 -1px, 10px -24px 0 -1px, 24px -10px 0 -1px;
+  animation: diwaliBurst 9s ease-out infinite;
+}
+
+@keyframes diwaliBurst {
+  0% { transform: scale(0.1); opacity: 0; }
+  5% { opacity: 0.9; }
+  20% { transform: scale(1); opacity: 0.8; }
+  32%, 100% { transform: scale(1.14) translateY(8px); opacity: 0; }
+}
+
+.diwali-sparkle {
+  position: absolute;
+  background: url('../../assets/festivals/diwali/sparkle.svg') center / contain no-repeat;
+  opacity: 0;
+  animation: diwaliTwinkle 4s ease-in-out infinite;
+}
+
+@keyframes diwaliTwinkle {
+  0%, 100% { transform: scale(0.3) rotate(0deg); opacity: 0; }
+  50% { transform: scale(1) rotate(45deg); opacity: 0.9; }
+}
+
+
+/* ── Ground: a row of diyas that light up one after another ── */
+/* One loop is 24s. Each lamp starts a little later than the one before it (--i is its place
+   in the row), so the light travels along the row, stays on, then goes out the same way. */
+
+.diwali-ground {
+  height: calc(var(--fx-scale) * 60px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  padding: 0 12px;
+}
+
+.diwali-diya {
+  flex: 0 0 auto;
+  width: calc(var(--fx-scale) * 52px);
+  line-height: 0;
+}
+
+.diwali-diya svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Without animation (reduced motion) the lamps simply stay lit. `both` makes a lamp start
+   dark while it waits for its turn. */
+.diwali-flame {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: diwaliLight 24s linear both infinite;
+  animation-delay: calc(var(--i) * 0.42s);
+}
+
+@keyframes diwaliLight {
+  0% { opacity: 0; transform: scale(0.2); }
+  3% { opacity: 1; transform: scale(1.18); }
+  5%, 84% { opacity: 1; transform: scale(1); }
+  90%, 100% { opacity: 0; transform: scale(0.2); }
+}
+
+.diwali-flicker {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: diwaliFlicker 0.9s ease-in-out infinite alternate;
+  animation-delay: calc(var(--i) * -0.37s);
+}
+
+@keyframes diwaliFlicker {
+  from { transform: scale(1, 1) skewX(0deg); }
+  to { transform: scale(0.9, 1.1) skewX(3deg); }
+}
+
+
+/* ── Fewer lamps and bursts on narrower screens ── */
+
+@media (max-width: 1100px) {
+  .diwali-diya:nth-child(n + 11) {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .diwali-diya:nth-child(n + 7) {
+    display: none;
+  }
+
+  .diwali-burst:nth-child(n + 5),
+  .diwali-sparkle:nth-child(2n) {
+    display: none;
+  }
+}

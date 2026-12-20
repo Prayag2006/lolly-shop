@@ -320,6 +320,59 @@ export const StoreProvider = ({ children }) => {
     }
   };
 
+  // Saves the festival themes from the admin panel (which festival is on, each festival's
+  // extras and its pop-up). It calls its own small endpoint so only the `festivalThemes` field
+  // is written — the rest of the settings are never re-sent, which means a stale copy in this
+  // browser can't overwrite anything else.
+  const updateFestivalThemes = async (nextThemes) => {
+    const res = await fetch('/api/settings/festival-themes', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-User-Role': currentUser?.role || '',
+        'X-User-Permissions': JSON.stringify(currentUser?.permissions || [])
+      },
+      body: JSON.stringify(nextThemes)
+    });
+
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      // Not JSON (e.g. a proxy error page) — handled just below as a failed save.
+    }
+    if (res.status === 401 || res.status === 403) {
+      // The server only trusts the signed session token it issued at login. The admin screens
+      // can still be open without a valid one: the token expires after 7 days while the saved
+      // login stays in this browser, and the offline/demo login never gets a token at all.
+      // Flag it so the screen can offer "log in again" instead of a cryptic permission error.
+      const err = new Error('The server refused the change because this browser is not signed in with a valid admin session.');
+      err.code = 'NOT_SIGNED_IN';
+      throw err;
+    }
+    if (!res.ok || !data?.festivalThemes) {
+      throw new Error(data?.message || `Could not save the festival themes (HTTP ${res.status})`);
+    }
+
+    const saved = data.festivalThemes;
+    setSettings(prev => ({ ...prev, festivalThemes: saved }));
+    try {
+      const cached = JSON.parse(localStorage.getItem('lollyshop_cached_settings') || 'null');
+      if (cached && typeof cached === 'object') {
+        localStorage.setItem('lollyshop_cached_settings', JSON.stringify({ ...cached, festivalThemes: saved }));
+      }
+    } catch {
+      // The local cache is only a speed-up for the next page load; safe to skip if unavailable.
+    }
+
+    // /api/settings is served with a 60s browser cache. Re-request it bypassing that cache so
+    // this browser's stored copy is replaced too — otherwise the next page load here could
+    // briefly fall back to the old festival state.
+    fetch('/api/settings', { cache: 'reload' }).catch(() => {});
+
+    return saved;
+  };
+
   const fetchProducts = async () => {
     try {
       const res = await fetch('/api/products');
@@ -1819,6 +1872,7 @@ export const StoreProvider = ({ children }) => {
         deleteTestimonial,
         settings,
         updateSettings,
+        updateFestivalThemes,
         updateProductQuantity,
         updateOrderDelivery,
         removeOrderItem,
