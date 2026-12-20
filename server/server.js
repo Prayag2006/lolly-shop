@@ -783,7 +783,7 @@ app.get('/api/products/:id', async (req, res) => {
   }
 });
 
-app.post('/api/products', async (req, res) => {
+app.post('/api/products', checkPermission('products'), async (req, res) => {
   try {
     await ensureMongoConnected(3000);
     invalidateApiCache('product');
@@ -839,7 +839,7 @@ app.post('/api/products', async (req, res) => {
   }
 });
 
-app.put('/api/products/:id', async (req, res) => {
+app.put('/api/products/:id', checkPermission('products'), async (req, res) => {
   try {
     await ensureMongoConnected(3000);
     invalidateApiCache('product');
@@ -898,7 +898,7 @@ app.put('/api/products/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/products/:id', async (req, res) => {
+app.delete('/api/products/:id', checkPermission('products'), async (req, res) => {
   try {
     await ensureMongoConnected(3000);
     invalidateApiCache('product');
@@ -946,7 +946,7 @@ app.delete('/api/products/:id', async (req, res) => {
   }
 });
 
-app.put('/api/products/:id/stock', async (req, res) => {
+app.put('/api/products/:id/stock', checkPermission('products'), async (req, res) => {
   try {
     await ensureMongoConnected(3000);
     invalidateApiCache('product');
@@ -999,7 +999,7 @@ app.put('/api/products/:id/stock', async (req, res) => {
   }
 });
 
-app.put('/api/products/:id/quantity', async (req, res) => {
+app.put('/api/products/:id/quantity', checkPermission('products'), async (req, res) => {
   try {
     await ensureMongoConnected(3000);
     invalidateApiCache('product');
@@ -1098,7 +1098,7 @@ app.post('/api/products/:id/reviews', async (req, res) => {
   }
 });
 
-app.delete('/api/products/:id/reviews/:reviewId', async (req, res) => {
+app.delete('/api/products/:id/reviews/:reviewId', checkPermission('reviews'), async (req, res) => {
   try {
     await ensureMongoConnected(3000);
     invalidateApiCache('product');
@@ -1181,7 +1181,7 @@ app.get('/api/brands', async (req, res) => {
   }
 });
 
-app.post('/api/brands', async (req, res) => {
+app.post('/api/brands', checkPermission('brands'), async (req, res) => {
   try {
     invalidateApiCache('brands');
     if (sqlAvailable()) {
@@ -1203,7 +1203,7 @@ app.post('/api/brands', async (req, res) => {
   }
 });
 
-app.put('/api/brands/:id', async (req, res) => {
+app.put('/api/brands/:id', checkPermission('brands'), async (req, res) => {
   try {
     invalidateApiCache('brands');
     if (sqlAvailable()) {
@@ -1228,7 +1228,7 @@ app.put('/api/brands/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/brands/:id', async (req, res) => {
+app.delete('/api/brands/:id', checkPermission('brands'), async (req, res) => {
   try {
     invalidateApiCache('brands');
     if (sqlAvailable()) {
@@ -1250,7 +1250,10 @@ app.delete('/api/brands/:id', async (req, res) => {
 });
 
 // ── ORDERS API ──
-app.get('/api/orders', async (req, res) => {
+// The full order list (every customer's name, address, phone and email) is staff-only.
+// Customers get their own orders from GET /api/my-orders, and the tracking page reads a
+// single order from GET /api/orders/:id.
+app.get('/api/orders', checkPermission('orders'), async (req, res) => {
   try {
     const isAdmin = isStaffAuthorized(req, 'orders');
     let dbOrders = [];
@@ -1288,20 +1291,204 @@ app.get('/api/orders', async (req, res) => {
   }
 });
 
-// GET a single order by ID (used by TrackOrder page)
-app.get('/api/orders/:id', async (req, res) => {
+// GET the signed-in customer's own orders (used by the Profile page's order history).
+// The email comes from the verified session token, never from the request, so a customer
+// can only ever see orders placed with their own account email or checkout email.
+app.get('/api/my-orders', async (req, res) => {
+  const email = String(req.authUser?.email || '').trim().toLowerCase();
+  if (!email) return res.status(401).json({ message: 'Please sign in to see your orders.' });
   try {
-    const isAdmin = isStaffAuthorized(req, 'orders');
+    const belongsToCaller = (o) =>
+      String(o?.userEmail || '').trim().toLowerCase() === email ||
+      String(o?.customer?.email || '').trim().toLowerCase() === email;
+
+    let dbOrders = [];
     if (sqlAvailable()) {
-      const order = await Order.findOne({ id: req.params.id });
-      if (!order) return res.status(404).json({ message: 'Order not found' });
-      return res.json(isAdmin ? order : await sanitizeOrder(order));
-    } else {
-      const orders = readLocalData('orders.json', []);
-      const order = orders.find(o => o.id === req.params.id);
-      if (!order) return res.status(404).json({ message: 'Order not found' });
-      return res.json(isAdmin ? order : await sanitizeOrder(order));
+      try {
+        const emailPattern = new RegExp(`^\\s*${escapeRegex(email)}\\s*$`, 'i');
+        const query = Order.find({ $or: [{ userEmail: emailPattern }, { 'customer.email': emailPattern }] }).sort({ createdAt: -1 });
+        if (typeof query.maxTimeMS === 'function') query.maxTimeMS(3000);
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('Mongo query timeout')), 3000));
+        dbOrders = await Promise.race([query, timeoutPromise]);
+      } catch (qErr) {
+        console.warn('MongoDB my-orders query timed out, using local data only:', qErr.message);
+        dbOrders = [];
+      }
     }
+    const localOrders = readLocalData('orders.json', []).filter(belongsToCaller);
+
+    const combinedMap = new Map();
+    [...dbOrders, ...localOrders].forEach(o => {
+      const obj = o.toObject ? o.toObject() : o;
+      const key = obj.id || obj._id || String(obj._id);
+      if (key && !combinedMap.has(key)) combinedMap.set(key, obj);
+    });
+
+    const orders = Array.from(combinedMap.values()).filter(belongsToCaller);
+    orders.sort((a, b) => new Date(b.createdAt || b.date || 0) - new Date(a.createdAt || a.date || 0));
+    res.json(await Promise.all(orders.map(ord => sanitizeOrder(ord))));
+  } catch (error) {
+    res.status(500).json({ message: 'Error fetching your orders', error: error.message });
+  }
+});
+
+// ── ORDER TRACKING ACCESS ──
+// Order ids are ORD- + 6 digits, so anyone could guess them. An order (name, address, phone)
+// is therefore only shown to someone who proves it is theirs, in one of these ways:
+//   1. staff with the 'orders' permission;
+//   2. the signed-in customer whose account email is on the order (Profile page link);
+//   3. the secret tracking code from the emailed link or the checkout success page
+//      (sent in the X-Order-Code header);
+//   4. the email address used at checkout, typed on the tracking page (X-Order-Email header),
+//      which is how customers open older emailed links that have no code.
+// A caller with no proof gets the same 404 as for an order that doesn't exist, so order ids
+// can't be checked one by one.
+const newTrackingToken = () => crypto.randomBytes(24).toString('base64url');
+
+const sameSecret = (a, b) => {
+  const bufA = Buffer.from(String(a || ''));
+  const bufB = Buffer.from(String(b || ''));
+  return bufA.length > 0 && bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+};
+
+const normaliseEmail = (value) => String(value || '').trim().toLowerCase();
+
+const orderEmailsOf = (order) => {
+  const obj = typeof order.toObject === 'function' ? order.toObject() : order;
+  return [obj.userEmail, obj.customer?.email].map(normaliseEmail).filter(Boolean);
+};
+
+// Proofs 1-3: staff, the signed-in owner, or the secret tracking code.
+const hasOrderAccess = (req, order) => {
+  if (!order) return false;
+  if (isStaffAuthorized(req, 'orders')) return true;
+  const signedInEmail = normaliseEmail(req.authUser?.email);
+  if (signedInEmail && orderEmailsOf(order).includes(signedInEmail)) return true;
+  const code = req.get('x-order-code');
+  return !!code && !!order.trackingToken && sameSecret(code, order.trackingToken);
+};
+
+// Someone who knows a customer's email could try every order number with it. After 10 wrong
+// tries for one email address in 15 minutes, lookups with that email are refused for the rest
+// of the window. Customers can still use the emailed link or sign in meanwhile.
+const ORDER_EMAIL_MAX_FAILURES = 10;
+const ORDER_EMAIL_WINDOW_MS = 15 * 60 * 1000;
+const orderEmailFailures = new Map();
+
+const isOrderEmailLocked = (email) => {
+  const entry = orderEmailFailures.get(email);
+  if (!entry) return false;
+  if (Date.now() - entry.firstAt > ORDER_EMAIL_WINDOW_MS) {
+    orderEmailFailures.delete(email);
+    return false;
+  }
+  return entry.count >= ORDER_EMAIL_MAX_FAILURES;
+};
+
+const recordOrderEmailFailure = (email) => {
+  const now = Date.now();
+  const entry = orderEmailFailures.get(email);
+  if (!entry || now - entry.firstAt > ORDER_EMAIL_WINDOW_MS) {
+    orderEmailFailures.set(email, { count: 1, firstAt: now });
+  } else {
+    entry.count += 1;
+  }
+  if (orderEmailFailures.size > 10000) {
+    for (const [key, value] of orderEmailFailures) {
+      if (now - value.firstAt > ORDER_EMAIL_WINDOW_MS) orderEmailFailures.delete(key);
+    }
+  }
+};
+
+const findOrderById = async (orderId) => {
+  if (sqlAvailable()) return Order.findOne({ id: orderId });
+  return readLocalData('orders.json', []).find(o => o.id === orderId) || null;
+};
+
+// Runs the access check for the tracking page and the feedback form. Sends the error response
+// itself and returns null when the caller may not see the order.
+const loadOrderForCustomer = async (req, res) => {
+  const order = await findOrderById(req.params.id);
+  if (hasOrderAccess(req, order)) return order;
+
+  // Proof 4: the email address typed on the tracking page. The try limit only applies here,
+  // so it can never lock out someone who has a valid link or is signed in.
+  const typedEmail = normaliseEmail(req.get('x-order-email'));
+  if (typedEmail) {
+    if (isOrderEmailLocked(typedEmail)) {
+      res.status(429).json({ message: 'Too many tries with this email address. Please wait 15 minutes, or use the link in your order email.' });
+      return null;
+    }
+    if (order && orderEmailsOf(order).includes(typedEmail)) return order;
+    recordOrderEmailFailure(typedEmail);
+  }
+  res.status(404).json({ message: 'Order not found', needsEmail: true });
+  return null;
+};
+
+// Gives an older order (placed before tracking codes existed) a code the first time an email
+// with its tracking link is sent, so status-update emails carry a link that opens directly.
+const ensureTrackingToken = async (order) => {
+  if (!order || !order.id) return '';
+  if (order.trackingToken) return order.trackingToken;
+  let token = newTrackingToken();
+  try {
+    const localOrders = readLocalData('orders.json', []);
+    const localOrder = localOrders.find(o => o.id === order.id);
+    if (sqlAvailable()) {
+      // Only fills an empty code, so two emails sent at once can't end up with different codes.
+      await Order.updateOne(
+        { id: order.id, $or: [{ trackingToken: { $exists: false } }, { trackingToken: '' }, { trackingToken: null }] },
+        { $set: { trackingToken: token } }
+      );
+      const saved = await Order.findOne({ id: order.id }).select('trackingToken').lean();
+      if (saved?.trackingToken) token = saved.trackingToken;
+    } else if (localOrder?.trackingToken) {
+      token = localOrder.trackingToken;
+    }
+    if (localOrder && localOrder.trackingToken !== token) {
+      localOrder.trackingToken = token;
+      writeLocalData('orders.json', localOrders);
+    }
+  } catch (err) {
+    console.warn('Could not save a tracking code for order', order.id, err.message);
+  }
+  order.trackingToken = token;
+  return token;
+};
+
+const getTrackingLink = async (order, extraQuery = '') => {
+  const siteUrl = process.env.SITE_URL || 'https://bestlollyshop.co.nz';
+  const token = await ensureTrackingToken(order);
+  const query = [token ? `code=${encodeURIComponent(token)}` : '', extraQuery].filter(Boolean).join('&');
+  return `${siteUrl}/track-order/${encodeURIComponent(order.id)}${query ? `?${query}` : ''}`;
+};
+
+// Order ids stay in the familiar ORD- + 6 digits form, but are picked at random by the server
+// (never taken from the browser) and checked against existing orders, so a new order can never
+// reuse or shadow an existing order's id.
+const generateOrderId = async () => {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const candidate = `ORD-${crypto.randomInt(100000, 1000000)}`;
+    const takenLocally = readLocalData('orders.json', []).some(o => o.id === candidate);
+    const takenInDb = !takenLocally && sqlAvailable() ? await Order.exists({ id: candidate }) : null;
+    if (!takenLocally && !takenInDb) return candidate;
+  }
+  throw new Error('Could not pick a free order number, please try again');
+};
+
+// GET a single order by ID (used by the TrackOrder page). See the access rules above.
+app.get('/api/orders/:id', async (req, res) => {
+  // Holds a name, address and phone number: never keep a copy in any cache.
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const order = await loadOrderForCustomer(req, res);
+    if (!order) return;
+    const isAdmin = isStaffAuthorized(req, 'orders');
+    // An older order opened by its checkout email gets a tracking code here, so the tracking
+    // page can keep it in its address and still work after a reload.
+    if (!isAdmin) await ensureTrackingToken(order);
+    return res.json(isAdmin ? order : await sanitizeOrder(order));
   } catch (error) {
     res.status(500).json({ message: 'Error fetching order', error: error.message });
   }
@@ -1496,8 +1683,7 @@ const sendOrderConfirmationEmail = async (order, isUpdate = false) => {
 
     const { transporter, smtpUser } = mailConfig;
 
-    const siteUrl = process.env.SITE_URL || 'https://bestlollyshop.co.nz';
-    const trackingLink = `${siteUrl}/track-order/${order.id}`;
+    const trackingLink = await getTrackingLink(order);
 
     const itemsHtml = (order.items || []).map(item => `
       <tr style="border-bottom: 1px solid #f1eff5; font-size: 14px;">
@@ -1645,18 +1831,15 @@ async function resolveCouponDiscount(couponCode, verifiedSubtotal) {
       return { discountAmount: Math.max(0, Math.min(discountAmount, verifiedSubtotal)), applied: offer.code };
     }
   } catch (e) {
-    // fall through to the demo-code patterns below
+    // fall through to the one built-in code below
   }
 
-  // Built-in demo/promo codes (kept server-side so they can't be forged with an arbitrary
-  // percentage the way trusting a client-computed total would allow).
+  // The only built-in code: SWEET10 (10% off), because the default announcement bar
+  // advertises it. Every other code must be a real offer in the Offers collection above.
+  // There used to be a pattern here that turned any SWEET/SAVE/DISCOUNT + number into that
+  // many percent off, so anyone could type SAVE100 and get the items for free.
   if (code === 'SWEET10') {
     return { discountAmount: (verifiedSubtotal * 10) / 100, applied: 'SWEET10' };
-  }
-  const sweetMatch = code.match(/^(?:SWEET|SAVE|DISCOUNT)(\d+)$/);
-  if (sweetMatch) {
-    const pct = Math.min(100, Math.max(0, parseInt(sweetMatch[1], 10)));
-    return { discountAmount: (verifiedSubtotal * pct) / 100, applied: code };
   }
 
   return { discountAmount: 0, applied: null, error: 'Invalid coupon code.' };
@@ -1738,7 +1921,11 @@ async function deductProductStock(items) {
   }
 }
 
-app.post('/api/orders', async (req, res) => {
+// Manual order entry (staff only). Customer checkout never uses this route: it goes through
+// POST /api/create-checkout-session and Stripe. Left open, it let anyone create unpaid orders
+// that still reduced stock and sent confirmation emails to any address, mark their own order
+// as Paid, or reuse an existing order's id.
+app.post('/api/orders', checkPermission('orders'), async (req, res) => {
   try {
     if (!req.body.customer || !isValidNZPhoneNumber(req.body.customer.phone)) {
       return res.status(400).json({ message: 'Invalid phone number. Only New Zealand phone numbers are valid.' });
@@ -1766,14 +1953,18 @@ app.post('/api/orders', async (req, res) => {
     const discountedSubtotal = Math.max(0, verifiedSubtotal - couponResult.discountAmount);
     const adjustedTotal = Number((discountedSubtotal + cappedShipping).toFixed(2));
 
+    // The id, tracking code and timestamps are always set by the server, never by the request.
+    const orderFields = { ...req.body };
+    for (const key of ['id', '_id', 'trackingToken', 'createdAt', 'updatedAt']) delete orderFields[key];
     const orderData = {
-      id: req.body.id || `ORD-${Date.now().toString().slice(-6)}`,
       date: req.body.date || new Date().toLocaleDateString('en-NZ', {
         year: 'numeric',
         month: 'short',
         day: 'numeric'
       }),
-      ...req.body,
+      ...orderFields,
+      id: await generateOrderId(),
+      trackingToken: newTrackingToken(),
       shipping: cappedShipping,
       actualShipping,
       total: adjustedTotal,
@@ -1952,8 +2143,8 @@ app.post('/api/create-checkout-session', async (req, res) => {
       return res.status(400).json({ message: 'Invalid phone number. Only New Zealand phone numbers are valid.' });
     }
     
-    // Generate order ID
-    const orderId = `ORD-${Date.now().toString().slice(-6)}`;
+    // Generate order ID (random, checked to be unused)
+    const orderId = await generateOrderId();
 
     // Recalculate actual and capped shipping costs on server for security
     const rateInfo = getDeliveryRate(customerDetails.city, customerDetails.zip);
@@ -2007,6 +2198,7 @@ app.post('/api/create-checkout-session', async (req, res) => {
         postalCode: customerDetails.zip || customerDetails.postalCode || ''
       },
       userEmail: customerDetails.email || '',
+      trackingToken: newTrackingToken(),
       status: 'Pending',
       paymentStatus: 'Unpaid'
     };
@@ -2062,33 +2254,42 @@ app.post('/api/create-checkout-session', async (req, res) => {
 
 app.put('/api/orders/:id/confirm-payment', async (req, res) => {
   try {
-    const { sessionId } = req.body;
+    const { sessionId } = req.body || {};
     const orderId = req.params.id;
 
-    if (!sessionId) {
+    if (typeof sessionId !== 'string' || !/^cs_[A-Za-z0-9_]{1,250}$/.test(sessionId)) {
       return res.status(400).json({ message: 'Session ID is required' });
     }
 
     // Retrieve Stripe Checkout Session to confirm payment status
     const session = await stripe.checkout.sessions.retrieve(sessionId);
-    
+
+    // The Stripe session must be the one created for THIS order (create-checkout-session puts the
+    // order id in its metadata). Without this check, one cheap paid order's session id could be
+    // replayed to mark any other order as paid.
+    const sessionOrderId = session?.metadata?.orderId || session?.client_reference_id || '';
+    if (sessionOrderId !== orderId) {
+      return res.status(400).json({ message: 'Payment verification failed: this payment belongs to a different order' });
+    }
+
     if (session.payment_status === 'paid') {
       let updatedOrder = null;
 
       if (sqlAvailable()) {
-        const order = await Order.findOne({ id: orderId });
+        // Marks the order paid in one step, so two confirmations arriving together (e.g. the
+        // success page opened twice) can't both reduce stock.
+        const order = await Order.findOneAndUpdate(
+          { id: orderId, paymentStatus: { $ne: 'Paid' } },
+          { $set: { paymentStatus: 'Paid', status: 'Processing' } },
+          { new: true }
+        );
         if (!order) {
-          return res.status(404).json({ message: 'Order not found' });
+          // Already paid (idempotent), or no such order.
+          const existing = await Order.findOne({ id: orderId });
+          if (!existing) return res.status(404).json({ message: 'Order not found' });
+          await ensureTrackingToken(existing);
+          return res.json(await sanitizeOrder(existing));
         }
-        
-        // If already paid, return early (idempotent)
-        if (order.paymentStatus === 'Paid') {
-          return res.json(sanitizeOrder(order));
-        }
-
-        order.paymentStatus = 'Paid';
-        order.status = 'Processing';
-        await order.save();
         updatedOrder = order;
 
         await deductProductStock(order.items);
@@ -2101,7 +2302,8 @@ app.put('/api/orders/:id/confirm-payment', async (req, res) => {
 
         // If already paid, return early (idempotent)
         if (orders[index].paymentStatus === 'Paid') {
-          return res.json(sanitizeOrder(orders[index]));
+          await ensureTrackingToken(orders[index]);
+          return res.json(await sanitizeOrder(orders[index]));
         }
 
         orders[index].paymentStatus = 'Paid';
@@ -2123,10 +2325,15 @@ app.put('/api/orders/:id/confirm-payment', async (req, res) => {
         writeLocalData('products.json', localProducts);
       }
 
+      // The response carries the tracking code, so the checkout page's "Track Delivery" button
+      // opens the order directly. (Orders created before tracking codes existed get one here.)
+      await ensureTrackingToken(updatedOrder);
+
       // Send confirmation email
       sendOrderConfirmationEmail(updatedOrder);
 
-      res.json(sanitizeOrder(updatedOrder));
+      // sanitizeOrder is async: without the await this used to send back an empty object.
+      res.json(await sanitizeOrder(updatedOrder));
     } else {
       res.status(400).json({ message: 'Payment verification failed: session not paid' });
     }
@@ -2149,8 +2356,7 @@ const sendOrderDispatchedEmail = async (order) => {
 
     const { transporter, smtpUser } = mailConfig;
 
-    const siteUrl = process.env.SITE_URL || 'https://bestlollyshop.co.nz';
-    const trackingLink = `${siteUrl}/track-order/${order.id}`;
+    const trackingLink = await getTrackingLink(order);
 
     const itemsHtml = (order.items || []).map(item => `
       <tr style="border-bottom: 1px solid #f1eff5; font-size: 14px;">
@@ -2275,9 +2481,8 @@ const sendDeliveryCompleteEmail = async (order) => {
 
     const { transporter, smtpUser } = mailConfig;
 
-    const siteUrl = process.env.SITE_URL || 'https://bestlollyshop.co.nz';
-    const ratingLink = (stars) => `${siteUrl}/track-order/${order.id}?rating=${stars}`;
-    const trackingLink = `${siteUrl}/track-order/${order.id}`;
+    const trackingLink = await getTrackingLink(order);
+    const ratingLink = (stars) => `${trackingLink}${trackingLink.includes('?') ? '&' : '?'}rating=${stars}`;
 
     const itemsHtml = (order.items || []).map(item => `
       <tr style="border-bottom: 1px solid #f1eff5; font-size: 14px;">
@@ -2512,25 +2717,36 @@ app.put('/api/orders/:id/remove-item', checkPermission('orders'), async (req, re
   }
 });
 
+// Star rating from the tracking page. Same access rules as GET /api/orders/:id, so only the
+// customer (or staff) can rate an order, not anyone who guesses an order number.
 app.put('/api/orders/:id/feedback', async (req, res) => {
   try {
-    const { rating, comment } = req.body;
+    const { rating, comment } = req.body || {};
+    const stars = Number(rating);
+    if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+      return res.status(400).json({ message: 'Please choose a rating from 1 to 5 stars.' });
+    }
+    const cleanComment = typeof comment === 'string' ? comment.trim().slice(0, 1000) : '';
+
+    const order = await loadOrderForCustomer(req, res);
+    if (!order) return;
+
     if (sqlAvailable()) {
       const updated = await Order.findOneAndUpdate(
         { id: req.params.id },
-        { feedback: { rating: Number(rating), comment } },
+        { feedback: { rating: stars, comment: cleanComment } },
         { new: true }
       );
       if (!updated) return res.status(404).json({ message: 'Order not found' });
-      res.json(sanitizeOrder(updated));
+      res.json(await sanitizeOrder(updated));
     } else {
       const orders = readLocalData('orders.json', []);
       const index = orders.findIndex(o => o.id === req.params.id);
       if (index === -1) return res.status(404).json({ message: 'Order not found' });
-      
-      orders[index].feedback = { rating: Number(rating), comment };
+
+      orders[index].feedback = { rating: stars, comment: cleanComment };
       writeLocalData('orders.json', orders);
-      res.json(sanitizeOrder(orders[index]));
+      res.json(await sanitizeOrder(orders[index]));
     }
   } catch (error) {
     res.status(400).json({ message: 'Error saving feedback', error: error.message });
@@ -2603,7 +2819,7 @@ app.post('/api/testimonials', async (req, res) => {
   }
 });
 
-app.delete('/api/testimonials/:id', async (req, res) => {
+app.delete('/api/testimonials/:id', checkPermission('reviews'), async (req, res) => {
   try {
     const { id } = req.params;
     if (sqlAvailable()) {
@@ -3093,7 +3309,7 @@ Escalate politely to: BestLollyShop@gmail.com
 });
 
 // ── CONTACT SUBMISSIONS API ──
-app.get('/api/contacts', async (req, res) => {
+app.get('/api/contacts', checkPermission('contacts'), async (req, res) => {
   const cached = getApiCache('contacts_all');
   if (cached) {
     return res.json(cached);
@@ -3158,7 +3374,7 @@ app.post('/api/contacts', async (req, res) => {
   }
 });
 
-app.delete('/api/contacts/:id', async (req, res) => {
+app.delete('/api/contacts/:id', checkPermission('contacts'), async (req, res) => {
   try {
     const { id } = req.params;
     if (sqlAvailable()) {
@@ -3220,16 +3436,85 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+// ── GOOGLE SIGN-IN: FIREBASE ID TOKEN VERIFICATION ──
+// The browser signs in with Google through Firebase and sends the ID token Firebase gave it.
+// The server trusts the email only after checking that token the way Firebase documents for
+// third-party JWT libraries: RS256 signature against Google's published certificates,
+// audience = this Firebase project, issuer = securetoken.google.com/<project>, not expired,
+// and a verified email. This used to take the email straight from the request body, so anyone
+// could get a session (including an admin one) just by sending someone else's email address.
+const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || 'lolly-shop';
+const FIREBASE_CERTS_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+let firebaseCertsCache = { certs: null, expiresAt: 0, fetchedAt: 0 };
+
+const getFirebaseCerts = async ({ refresh = false } = {}) => {
+  const now = Date.now();
+  const cacheValid = firebaseCertsCache.certs && now < firebaseCertsCache.expiresAt;
+  // A token signed with an unknown key id forces one refresh (Google rotates its keys), but
+  // never more than once a minute, so bad tokens can't make this server hammer Google.
+  if (cacheValid && (!refresh || now - firebaseCertsCache.fetchedAt < 60000)) {
+    return firebaseCertsCache.certs;
+  }
+  try {
+    const res = await fetch(FIREBASE_CERTS_URL, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const certs = await res.json();
+    if (!certs || typeof certs !== 'object') throw new Error('unexpected certificate response');
+    const maxAge = Number((/max-age=(\d+)/i.exec(res.headers.get('cache-control') || '') || [])[1]) || 3600;
+    firebaseCertsCache = { certs, expiresAt: now + maxAge * 1000, fetchedAt: now };
+    return certs;
+  } catch (e) {
+    if (cacheValid) return firebaseCertsCache.certs;
+    const err = new Error(`Could not load Google sign-in certificates: ${e.message}`);
+    err.code = 'CERTS_UNAVAILABLE';
+    throw err;
+  }
+};
+
+const verifyFirebaseIdToken = async (idToken) => {
+  if (typeof idToken !== 'string' || !idToken || idToken.length > 4096) throw new Error('missing ID token');
+  const decoded = jwt.decode(idToken, { complete: true });
+  const kid = decoded?.header?.kid;
+  if (!decoded || decoded.header?.alg !== 'RS256' || typeof kid !== 'string') throw new Error('malformed ID token');
+
+  let certs = await getFirebaseCerts();
+  if (!certs[kid]) certs = await getFirebaseCerts({ refresh: true });
+  const cert = certs[kid];
+  if (!cert) throw new Error('ID token signed with an unknown key');
+
+  // Checks the signature, exp, aud and iss.
+  const payload = jwt.verify(idToken, cert, {
+    algorithms: ['RS256'],
+    audience: FIREBASE_PROJECT_ID,
+    issuer: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
+    clockTolerance: 60
+  });
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (typeof payload.sub !== 'string' || !payload.sub) throw new Error('ID token has no subject');
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 60) throw new Error('ID token issued in the future');
+  if (typeof payload.auth_time === 'number' && payload.auth_time > nowSec + 60) throw new Error('ID token auth_time in the future');
+  if (typeof payload.email !== 'string' || !payload.email.includes('@')) throw new Error('ID token has no email');
+  if (payload.email_verified !== true) throw new Error('Google email is not verified');
+  return payload;
+};
+
 app.post('/api/auth/google-login', async (req, res) => {
+  let verified;
+  try {
+    verified = await verifyFirebaseIdToken(req.body?.idToken);
+  } catch (e) {
+    console.warn('Google sign-in rejected:', e.message);
+    if (e.code === 'CERTS_UNAVAILABLE') {
+      return res.status(503).json({ success: false, message: 'Google sign-in is temporarily unavailable. Please try again in a moment.' });
+    }
+    return res.status(401).json({ success: false, message: 'Google sign-in could not be verified. Please try again.' });
+  }
+
   try {
     await ensureMongoConnected();
-    const { name, email } = req.body || {};
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Email is required' });
-    }
-
-    const cleanEmail = String(email).trim().toLowerCase();
-    const displayName = String(name || cleanEmail.split('@')[0]).trim();
+    // Only the verified token decides who this is. The name is just a display label.
+    const cleanEmail = String(verified.email).trim().toLowerCase();
+    const displayName = String(verified.name || req.body?.name || cleanEmail.split('@')[0]).trim().slice(0, 100);
     const escapedEmail = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
     if (sqlAvailable() || mongoose.connection.readyState === 1) {
@@ -3694,7 +3979,7 @@ app.delete('/api/categories/:id', async (req, res) => {
 });
 
 // ── MEDIA LIBRARY API ──
-app.get('/api/media', async (req, res) => {
+app.get('/api/media', checkPermission('media'), async (req, res) => {
   try {
     let list = [];
     if (sqlAvailable()) {
@@ -4145,7 +4430,7 @@ const logAudit = async (req, action, details) => {
 };
 
 // ── AUDIT LOGS ENDPOINT ──
-app.get('/api/audit-logs', async (req, res) => {
+app.get('/api/audit-logs', checkPermission('audit-logs'), async (req, res) => {
   const cached = getApiCache('audit_logs_all');
   if (cached) {
     return res.json(cached);
@@ -4406,7 +4691,7 @@ app.delete('/api/blogposts/:id', checkPermission('blogs'), async (req, res) => {
 });
 
 // ── REDIRECTS ENDPOINTS ──
-app.get('/api/redirects', async (req, res) => {
+app.get('/api/redirects', checkPermission('seo'), async (req, res) => {
   try {
     if (sqlAvailable()) {
       const redirects = await Redirect.find().sort({ createdAt: -1 });
@@ -4462,7 +4747,7 @@ app.delete('/api/redirects/:id', checkPermission('seo'), async (req, res) => {
 });
 
 // ── NEWSLETTER SUBSCRIBERS ENDPOINTS ──
-app.get('/api/newsletter-subscribers', async (req, res) => {
+app.get('/api/newsletter-subscribers', checkPermission('newsletter'), async (req, res) => {
   const cached = getApiCache('newsletter_subs_all');
   if (cached) {
     return res.json(cached);
@@ -4798,7 +5083,7 @@ app.delete('/api/users/staff/:id', checkPermission('settings'), async (req, res)
 });
 
 // ── SYSTEM METRICS & DB CONTROLS ENDPOINTS ──
-app.get('/api/system-status', async (req, res) => {
+app.get('/api/system-status', checkPermission('settings'), async (req, res) => {
   try {
     const memory = process.memoryUsage();
     res.json({

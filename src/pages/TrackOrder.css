@@ -539,6 +539,47 @@
   margin: 0 0 24px 0;
 }
 
+/* "Find your order" email form, shown when the page has no tracking code or sign-in */
+.track-lookup-form {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 0 0 16px 0;
+}
+
+.track-lookup-input {
+  flex: 1 1 220px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--color-text);
+  background: #ffffff;
+}
+
+.track-lookup-input:focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.error-card .track-lookup-error {
+  color: #c62828;
+  font-weight: 600;
+  margin: 0 0 16px 0;
+}
+
+.error-card .track-lookup-hint {
+  font-size: 14px;
+  margin: 0 0 20px 0;
+}
+
+.track-lookup-hint a {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
 /* Theme color definitions for map */
 :root {
   --color-bg-map: #f0edf5;

@@ -40,6 +40,10 @@ const orderSchema = new mongoose.Schema({
   status: { type: String, enum: ['Pending', 'Processing', 'Packing', 'Out for Delivery', 'Completed', 'Cancelled'], default: 'Pending' },
   deliveryCompany: { type: String, default: '' },
   deliveryReference: { type: String, default: '' },
+  // Secret code in the tracking links emailed to the customer. Order ids (ORD- + 6 digits) are
+  // easy to guess, so the tracking page needs this code, the customer's sign-in, or the email
+  // address used at checkout before it shows an order.
+  trackingToken: { type: String, default: '' },
   feedback: {
     rating: { type: Number },
     comment: { type: String }

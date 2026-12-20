@@ -4,11 +4,26 @@ import { MapPin, Phone, MessageSquare, Truck, Package, Clock, ShieldCheck, Arrow
 import { useStore } from '../context/StoreContext';
 import './TrackOrder.css';
 
+// The server only shows an order to someone who proves it is theirs: the secret code from the
+// emailed link (?code=...), their sign-in (sent automatically by apiClient), or the email
+// address used at checkout, typed into the form below.
+const orderAccessHeaders = (accessCode, lookupEmail) => {
+  const headers = {};
+  if (accessCode) headers['X-Order-Code'] = accessCode;
+  if (lookupEmail) headers['X-Order-Email'] = lookupEmail;
+  return headers;
+};
+
 export const TrackOrder = () => {
   const { id } = useParams();
   const { orders } = useStore();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [accessCode] = useState(() => new URLSearchParams(window.location.search).get('code') || '');
+  const [lookupEmail, setLookupEmail] = useState('');
+  const [lookupAttempt, setLookupAttempt] = useState(0);
+  const [emailInput, setEmailInput] = useState('');
+  const [lookupError, setLookupError] = useState('');
   const [driverProgress, setDriverProgress] = useState(0.4); // 0 to 1 progress along the delivery path
   const [estimatedMinutes, setEstimatedMinutes] = useState(18);
   const [rating, setRating] = useState(0);
@@ -34,12 +49,13 @@ export const TrackOrder = () => {
     }
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/orders/${id}/feedback`, {
+      const res = await fetch(`/api/orders/${encodeURIComponent(id)}/feedback`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...orderAccessHeaders(accessCode, lookupEmail) },
         body: JSON.stringify({ rating, comment })
       });
       const updated = await res.json();
+      if (!res.ok) throw new Error(updated.message || 'Feedback was not saved');
       setOrder(updated);
       setSubmittedFeedback(true);
     } catch (err) {
@@ -50,29 +66,67 @@ export const TrackOrder = () => {
     }
   };
 
-  // Real-time polling order details from backend every 3 seconds to react to Admin status updates
+  const handleEmailLookup = (e) => {
+    e.preventDefault();
+    const email = emailInput.trim();
+    if (!email) {
+      setLookupError('Please enter the email address you used at checkout.');
+      return;
+    }
+    setLookupError('');
+    setLookupEmail(email);
+    setLookupAttempt(n => n + 1);
+  };
+
+  // Real-time polling order details from backend every 3 seconds to react to Admin status updates.
+  // A "not yours / not found" answer stops the polling (the page shows the email form instead of
+  // asking again and again); a network or server hiccup just tries again 3 seconds later.
   useEffect(() => {
-    const fetchOrder = () => {
-      fetch(`/api/orders/${id}`)
-        .then(res => {
-          if (!res.ok) throw new Error('Order not found');
-          return res.json();
-        })
-        .then(data => {
+    let cancelled = false;
+    let pollTimer = null;
+    const headers = orderAccessHeaders(accessCode, lookupEmail);
+
+    const loadOrder = async () => {
+      let keepPolling = true;
+      try {
+        const res = await fetch(`/api/orders/${encodeURIComponent(id)}`, { headers });
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (res.ok) {
           setOrder(data);
-          setLoading(false);
-        })
-        .catch(err => {
-          console.error(err);
-          setLoading(false);
-        });
+          setLookupError('');
+          // After an email lookup, put the order's tracking code in the address bar so that
+          // reloading the page keeps working without typing the email again.
+          if (lookupEmail && data.trackingToken && !accessCode && !new URLSearchParams(window.location.search).has('code')) {
+            const params = new URLSearchParams(window.location.search);
+            params.set('code', data.trackingToken);
+            window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}`);
+          }
+        } else if (res.status < 500) {
+          keepPolling = false;
+          setOrder(null);
+          if (lookupEmail) {
+            setLookupError(res.status === 429 && data.message
+              ? data.message
+              : "We couldn't find an order with this number and email address. Please check both and try again.");
+          }
+        }
+      } catch (err) {
+        console.error(err);
+      }
+      if (cancelled) return;
+      setLoading(false);
+      if (keepPolling) pollTimer = setTimeout(loadOrder, 3000);
     };
 
-    fetchOrder(); // Initial fetch
-    const pollInterval = setInterval(fetchOrder, 3000);
+    setLoading(true);
+    loadOrder();
 
-    return () => clearInterval(pollInterval);
-  }, [id]);
+    return () => {
+      cancelled = true;
+      if (pollTimer) clearTimeout(pollTimer);
+    };
+  }, [id, accessCode, lookupEmail, lookupAttempt]);
 
   // Set progress and ETA based on order.status and animate Out for Delivery status
   useEffect(() => {
@@ -128,10 +182,29 @@ export const TrackOrder = () => {
     return (
       <div className="container tracking-error-container">
         <div className="glass-card error-card">
-          <h2>😢 Order Locator Failed</h2>
-          <p>We couldn't locate any active delivery route for order ID: <strong>{id}</strong>.</p>
-          <p>Please double check the link in your email or place a new order.</p>
-          <Link to="/shop" className="btn btn-primary">Go to Candy Shop</Link>
+          <h2>🔒 Find Your Order</h2>
+          <p>
+            To keep your details private, please enter the email address you used at checkout
+            for order <strong>{id}</strong>.
+          </p>
+          <form className="track-lookup-form" onSubmit={handleEmailLookup}>
+            <input
+              type="email"
+              className="track-lookup-input"
+              placeholder="you@example.com"
+              aria-label="Email address used at checkout"
+              autoComplete="email"
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+              required
+            />
+            <button type="submit" className="btn btn-primary">Show My Order</button>
+          </form>
+          {lookupError && <p className="track-lookup-error" role="alert">{lookupError}</p>}
+          <p className="track-lookup-hint">
+            You can also open the tracking link in your order email, or <Link to="/profile">sign in</Link> to see all your orders.
+          </p>
+          <Link to="/shop" className="btn btn-secondary">Go to Candy Shop</Link>
         </div>
       </div>
     );
