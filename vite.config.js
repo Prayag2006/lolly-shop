@@ -24,18 +24,14 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // Only React itself is grouped into one long-cached file, because every page needs it.
+        // Every other package is left to the bundler, so a page downloads only what it uses:
+        // the PDF tools stay with Admin, Firebase with Login, confetti with Checkout. (Putting all
+        // packages into one shared file made every shopper download the admin PDF tools, about
+        // 900 KB of script, before the shop could appear.)
         manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('firebase')) {
-              return 'vendor-firebase';
-            }
-            if (id.includes('framer-motion')) {
-              return 'vendor-framer-motion';
-            }
-            if (id.includes('lucide-react')) {
-              return 'vendor-lucide';
-            }
-            return 'vendor-core';
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/.test(id)) {
+            return 'vendor-react';
           }
         }
       }

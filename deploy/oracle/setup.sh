@@ -203,6 +203,11 @@ trap 'rm -f "$new_caddyfile"' EXIT
 		@hashed path /assets/*
 		header @hashed Cache-Control "public, max-age=31536000, immutable"
 
+		# Photos, the logo and the intro video keep their names when they change, so browsers
+		# keep them for a day and then check for a newer copy in the background.
+		@media path *.jpg *.jpeg *.png *.webp *.gif *.svg *.ico *.mp4 *.webm *.woff2
+		header @media Cache-Control "public, max-age=86400, stale-while-revalidate=604800"
+
 		# Real files (scripts, styles, images, robots.txt) are served straight from disk.
 		@file {
 			file

@@ -14,10 +14,10 @@ import { FestivalTheme } from './components/festivals/FestivalTheme';
 import { SEO } from './components/SEO';
 import { PRIVATE_PAGE_TITLES } from './data/seoDefaults';
 
-import Login from './pages/Login';
-import ResetPassword from './pages/ResetPassword';
-
-// Lazy load Pages (Code splitting)
+// Lazy load Pages (Code splitting). Login is lazy too, so the Google sign-in (Firebase) code is
+// only downloaded by shoppers who open the sign-in page.
+const Login = lazy(() => import('./pages/Login'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const Home = lazy(() => import('./pages/Home').then(m => ({ default: m.Home || m.default })));
 const Shop = lazy(() => import('./pages/Shop').then(m => ({ default: m.Shop || m.default })));
 const Checkout = lazy(() => import('./pages/Checkout').then(m => ({ default: m.Checkout || m.default })));
