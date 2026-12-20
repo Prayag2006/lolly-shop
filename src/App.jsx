@@ -11,6 +11,8 @@ import { PromoModal } from './components/PromoModal';
 import { CookieConsent } from './components/CookieConsent';
 import { VideoSplash } from './components/VideoSplash';
 import { FestivalTheme } from './components/festivals/FestivalTheme';
+import { SEO } from './components/SEO';
+import { PRIVATE_PAGE_TITLES } from './data/seoDefaults';
 
 import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
@@ -30,6 +32,14 @@ const TermsOfService = lazy(() => import('./pages/TermsOfService').then(m => ({ 
 const FAQ = lazy(() => import('./pages/FAQ').then(m => ({ default: m.FAQ || m.default })));
 const CustomPage = lazy(() => import('./pages/CustomPage').then(m => ({ default: m.CustomPage || m.default })));
 const NotFound = lazy(() => import('./pages/NotFound').then(m => ({ default: m.NotFound || m.default })));
+
+// Account, checkout and admin screens get their own tab title and stay out of search results.
+const privatePage = (key, page) => (
+  <>
+    <SEO title={PRIVATE_PAGE_TITLES[key]} noindex />
+    {page}
+  </>
+);
 
 // Global Error Boundary to prevent blank screens
 class ErrorBoundary extends React.Component {
@@ -180,7 +190,7 @@ function App() {
                 />
                 <Route 
                   path="/checkout" 
-                  element={<Checkout />} 
+                  element={privatePage('checkout', <Checkout />)} 
                 />
                 <Route 
                   path="/contact" 
@@ -192,23 +202,23 @@ function App() {
                 />
                 <Route 
                   path="/profile" 
-                  element={<Profile />} 
+                  element={privatePage('profile', <Profile />)} 
                 />
                 <Route 
                   path="/login" 
-                  element={<Login />} 
+                  element={privatePage('login', <Login />)} 
                 />
                 <Route 
                   path="/reset-password" 
-                  element={<ResetPassword />} 
+                  element={privatePage('reset-password', <ResetPassword />)} 
                 />
                 <Route 
                   path="/track-order/:id" 
-                  element={<TrackOrder />} 
+                  element={privatePage('track-order', <TrackOrder />)} 
                 />
                 <Route 
                   path="/admin" 
-                  element={<Admin />} 
+                  element={privatePage('admin', <Admin />)} 
                 />
                 <Route 
                   path="/privacy" 

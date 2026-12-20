@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Hero } from '../components/Hero';
 import { ProductCard, ProductCardSkeleton } from '../components/ProductCard';
 import { SEO } from '../components/SEO';
+import { HOME_SEO } from '../data/seoDefaults';
 import {
   Star,
   Users,
@@ -221,94 +222,9 @@ export const Home = ({ onProductClick }) => {
     setActiveFaq(activeFaq === index ? null : index);
   };
 
-  const domain = typeof window !== 'undefined' ? window.location.origin : 'https://www.bestlollyshop.co.nz';
-
+  // The shop's own details (name, address, phone, social links) are published once for the
+  // whole site by the server / index.html, so this page only adds what is specific to it.
   const schema = [
-    {
-      "@context": "https://schema.org",
-      "@type": "Organization",
-      "@id": `${domain}/#organization`,
-      "name": "Best Lolly Shop",
-      "url": domain,
-      "logo": `${domain}/logo.png`,
-      "sameAs": [
-        "https://www.facebook.com/bestlollyshop",
-        "https://www.instagram.com/bestlollyshop"
-      ],
-      "contactPoint": {
-        "@type": "ContactPoint",
-        "telephone": "+64 21 123 4567",
-        "contactType": "customer service",
-        "email": "bestlollyshopnz@gmail.com",
-        "areaServed": "NZ"
-      },
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": "17 Braid Road, St Andrews",
-        "addressLocality": "Hamilton",
-        "postalCode": "3200",
-        "addressCountry": "NZ"
-      }
-    },
-    {
-      "@context": "https://schema.org",
-      "@type": "LocalBusiness",
-      "@id": `${domain}/#localbusiness`,
-      "name": "Best Lolly Shop",
-      "image": `${domain}/logo.png`,
-      "url": domain,
-      "telephone": "+64 21 123 4567",
-      "email": "bestlollyshopnz@gmail.com",
-      "priceRange": "$$",
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": "17 Braid Road, St Andrews",
-        "addressLocality": "Hamilton",
-        "postalCode": "3200",
-        "addressCountry": "NZ"
-      },
-      "geo": {
-        "@type": "GeoCoordinates",
-        "latitude": -37.7476837,
-        "longitude": 175.2427845
-      },
-      "openingHoursSpecification": {
-        "@type": "OpeningHoursSpecification",
-        "dayOfWeek": [
-          "Monday",
-          "Tuesday",
-          "Wednesday",
-          "Thursday",
-          "Friday",
-          "Saturday"
-        ],
-        "opens": "09:00",
-        "closes": "18:00"
-      },
-      "areaServed": {
-        "@type": "Country",
-        "name": "New Zealand"
-      }
-    },
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "@id": `${domain}/#website`,
-      "url": domain,
-      "name": "Best Lolly Shop",
-      "description": "New Zealand's favourite online candy store and lolly shop.",
-      "publisher": {
-        "@id": `${domain}/#organization`
-      },
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": {
-          "@type": "EntryPoint",
-          "urlTemplate": `${domain}/shop?search={search_term_string}`
-        },
-        "query-input": "required name=search_term_string"
-      }
-    },
     {
       "@context": "https://schema.org",
       "@type": "FAQPage",
@@ -323,11 +239,7 @@ export const Home = ({ onProductClick }) => {
     }
   ];
 
-  const seoHome = settings?.seoOverrides?.home || settings?.seoOverrides?.['/'] || {
-    title: "Best Lolly Shop NZ | #1 Online Lollyshop, Sweets & Chocolate in NZ",
-    description: "Best lolly shop in NZ! Buy lollies online new zealand with fast delivery across Hamilton, Auckland, Wellington, Christchurch, Tauranga, Dunedin, Queenstown, Rotorua, Palmerston North, Nelson & all NZ cities.",
-    keywords: "Best lolly shop in nz, lolly shop in nz, chocolate in nz, lollyshop, best lolly shop, chcolate in nz, lolly shop hamilton, candy shop auckland, lolly store christchurch, online lolly shop wellington, lolly shop tauranga, candy store tauranga, lolly shop rotorua, lolly shop palmerston north, lolly shop new plymouth, lolly shop napier, lolly shop hastings, hawkes bay candy store, lolly shop whangarei, lolly shop gisborne, lolly shop whanganui, lolly shop dunedin, candy store dunedin, lolly shop queenstown, candy store queenstown, lolly shop nelson, lolly shop invercargill, lolly shop blenheim, lolly shop timaru, north island lolly delivery, south island lolly delivery, waikato sweet shop, bay of plenty candy store, canterbury sweets online, otago candy delivery, northland sweets delivery, taranaki lolly store, fast lolly shipping new zealand, nz wide candy store delivery, express sweet delivery all nz cities, new zealand nationwide lolly delivery, sweets delivery nz nationwide, kiwi lolly shop online, hamilton candy delivery, kiwi lollies, classic kiwi lollies, sour lollies nz, fizzy sour lollies, sour straps nz, sour rainbow belts, gummy bears nz, gummy worms, jet plane lollies, milk bottle lollies, chewy lollies nz, hard boiled candies nz, licorice lollies nz, black licorice nz, marshmallows nz, lollipops nz, buy chocolate online nz, imported chocolates nz, milk chocolate bars nz, dark chocolate nz, belgian chocolates nz, cadbury lollies nz, whitakers chocolate nz, chocolate gift box nz, chocolate coated nuts nz, american candy nz, imported american lollies, uk sweets nz, british lollies nz, english sherbet sweets, freeze dried candy nz, freeze dried lollies, tiktok viral lollies nz, peel me lollies nz, rare imported candy, lolly gift box nz, sweet gift hampers, candy box delivery nz, birthday lolly mix, wedding candy buffet lollies, party bag lollies nz, christmas lolly gifts, corporate lolly boxes nz, bulk lollies nz, wholesale candy nz, 1kg lolly bags nz, cheap bulk sweets nz, pick and mix bulk bags, vegan lollies nz, gelatine free sweets, sugar free lollies nz, diabetic candy, gluten free lollies nz, halal certified lollies nz, buy lollies online new zealand, order candy online nz, cheap lollies online nz, same day lolly delivery hamilton, best place to buy lollies online in nz"
-  };
+  const seoHome = settings?.seoOverrides?.home || settings?.seoOverrides?.['/'] || HOME_SEO;
 
   return (
     <div className="home-page">

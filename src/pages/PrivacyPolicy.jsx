@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
 import { SEO } from '../components/SEO';
+import { STATIC_PAGE_SEO, PRIVACY_PATH } from '../data/seoDefaults';
 import './PrivacyPolicy.css';
 
 export const PrivacyPolicy = () => {
@@ -14,7 +15,7 @@ export const PrivacyPolicy = () => {
   if (privacyPage && privacyPage.content?.trim()) {
     return (
       <div className="privacy-page container">
-        <SEO title={privacyPage.seoTitle || privacyPage.title} description={privacyPage.seoDescription} />
+        <SEO title={privacyPage.seoTitle || privacyPage.title} description={privacyPage.seoDescription || STATIC_PAGE_SEO.privacy.description} canonicalUrl={PRIVACY_PATH} />
         <div className="glass-card privacy-card">
           <h1>{privacyPage.title}</h1>
           <div className="custom-page-content-wrapper" dangerouslySetInnerHTML={{ __html: privacyPage.content }} />
@@ -25,7 +26,7 @@ export const PrivacyPolicy = () => {
 
   return (
     <div className="privacy-page container">
-      <SEO title="Privacy Policy - Best Lolly Shop NZ" description="Read our privacy policy detailing how we collect and protect your customer data in compliance with the New Zealand Privacy Act 2020." />
+      <SEO title={STATIC_PAGE_SEO.privacy.title} description={STATIC_PAGE_SEO.privacy.description} canonicalUrl={PRIVACY_PATH} />
       <div className="glass-card privacy-card">
         <h1>Privacy Policy</h1>
         <p className="privacy-updated">Last Updated: July 2026</p>

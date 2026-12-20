@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { Star, ShoppingCart } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { CandyVisual } from './SvgCandies';
@@ -68,7 +68,13 @@ export const ProductCard = ({ product, onProductClick }) => {
 
       {/* Info Content */}
       <div className="card-content">
-        <h3 className="card-title">{product.name}</h3>
+        {/* A real link (not only the card's click handler), so search engines can follow it
+            from the shop page to the product, and shoppers can open it in a new tab. */}
+        <h3 className="card-title">
+          <Link to={getProductSlugUrl(product)} onClick={(e) => e.stopPropagation()}>
+            {product.name}
+          </Link>
+        </h3>
         
         {/* Rating */}
         <div className="card-rating">

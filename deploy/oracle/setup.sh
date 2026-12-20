@@ -147,46 +147,8 @@ sudo -u "$SERVICE_USER" test -r "$APP_DIR/.env" \
 sudo -u caddy test -r "$APP_DIR/dist/index.html" \
   || die "Caddy cannot read $APP_DIR/dist. Is the checkout under /home? Move it to /opt/lolly-shop."
 
-step "Writing the Caddy configuration"
-site_list="$(printf '%s, ' "${SITE_DOMAINS[@]}")"
-site_list="${site_list%, }"
-primary_domain="${SITE_DOMAINS[0]}"
-caddyfile="/etc/caddy/Caddyfile"
-if [ -f "$caddyfile" ] && ! grep -q 'Managed by lolly-shop' "$caddyfile"; then
-  cp "$caddyfile" "$caddyfile.before-lolly-shop"
-fi
-{
-  echo "# Managed by lolly-shop (deploy/oracle/setup.sh). Re-run that script to change domains."
-  echo "$site_list {"
-  cat <<EOF
-	encode zstd gzip
-
-	handle /api/* {
-		reverse_proxy 127.0.0.1:${API_PORT}
-	}
-
-	handle {
-		root * ${APP_DIR}/dist
-		@hashed path /assets/*
-		header @hashed Cache-Control "public, max-age=31536000, immutable"
-		try_files {path} /index.html
-		file_server
-	}
-}
-EOF
-  if [ "${#REDIRECT_DOMAINS[@]}" -gt 0 ]; then
-    redirect_list="$(printf '%s, ' "${REDIRECT_DOMAINS[@]}")"
-    redirect_list="${redirect_list%, }"
-    echo
-    echo "$redirect_list {"
-    echo "	redir https://${primary_domain}{uri} permanent"
-    echo "}"
-  fi
-} > "$caddyfile"
-caddy validate --config "$caddyfile" --adapter caddyfile
-systemctl enable caddy
-systemctl restart caddy
-
+# The API goes first: the web server below hands every page request to it, so the new API
+# must already be answering before the web server starts sending pages its way.
 step "Installing and starting the API service"
 sed "s|__APP_DIR__|${APP_DIR}|g" "$APP_DIR/deploy/oracle/lolly-shop.service" \
   > "/etc/systemd/system/${SERVICE_NAME}.service"
@@ -212,6 +174,91 @@ case "$health" in
   *'"database":"connected"'*) ;;
   *) warn "The API is up but MongoDB is not connected. Check MONGODB_URI in .env and Atlas Network Access for this server's IP." ;;
 esac
+
+step "Writing the Caddy configuration"
+site_list="$(printf '%s, ' "${SITE_DOMAINS[@]}")"
+site_list="${site_list%, }"
+primary_domain="${SITE_DOMAINS[0]}"
+caddyfile="/etc/caddy/Caddyfile"
+if [ -f "$caddyfile" ] && ! grep -q 'Managed by lolly-shop' "$caddyfile"; then
+  cp "$caddyfile" "$caddyfile.before-lolly-shop"
+fi
+# Written next to the live file and checked first: a config with a mistake in it never
+# replaces the one the running web server is using.
+new_caddyfile="$(mktemp "${caddyfile}.new.XXXXXX")"
+trap 'rm -f "$new_caddyfile"' EXIT
+{
+  echo "# Managed by lolly-shop (deploy/oracle/setup.sh). Re-run that script to change domains."
+  echo "$site_list {"
+  cat <<EOF
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:${API_PORT}
+	}
+
+	handle {
+		root * ${APP_DIR}/dist
+
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+		# Real files (scripts, styles, images, robots.txt) are served straight from disk.
+		@file {
+			file
+			not path /
+		}
+		handle @file {
+			file_server
+		}
+
+		# Every other address is a page of the app, or the sitemap. The API answers those, so
+		# each page gets its own title, description and status code for search engines
+		# (server/seo.js) instead of one identical index.html for every address.
+		handle {
+			reverse_proxy 127.0.0.1:${API_PORT} {
+				transport http {
+					dial_timeout 2s
+					response_header_timeout 10s
+				}
+			}
+		}
+	}
+
+	# If the API is down or restarting, pages still open: the plain app shell is served
+	# instead. (API calls and the sitemap are left to fail, so nothing mistakes the shell
+	# for their answer.)
+	handle_errors {
+		@page_while_api_down {
+			not path /api/* /sitemap.xml
+			expression {err.status_code} in [502, 503, 504]
+		}
+		handle @page_while_api_down {
+			root * ${APP_DIR}/dist
+			rewrite * /index.html
+			file_server {
+				status 200
+			}
+		}
+	}
+}
+EOF
+  if [ "${#REDIRECT_DOMAINS[@]}" -gt 0 ]; then
+    redirect_list="$(printf '%s, ' "${REDIRECT_DOMAINS[@]}")"
+    redirect_list="${redirect_list%, }"
+    echo
+    echo "$redirect_list {"
+    echo "	redir https://${primary_domain}{uri} permanent"
+    echo "}"
+  fi
+} > "$new_caddyfile"
+caddy validate --config "$new_caddyfile" --adapter caddyfile
+chmod 644 "$new_caddyfile"
+mv "$new_caddyfile" "$caddyfile"
+trap - EXIT
+systemctl enable caddy
+# Reload keeps open connections alive; it falls back to a start when Caddy is not running yet.
+systemctl reload-or-restart caddy
 
 cat <<EOF
 

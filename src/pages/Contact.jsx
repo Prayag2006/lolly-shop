@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useStore } from '../context/StoreContext';
 import { Mail, Phone, MapPin, Clock } from 'lucide-react';
 import { SEO } from '../components/SEO';
+import { STATIC_PAGE_SEO } from '../data/seoDefaults';
 import './Contact.css';
 
 export const Contact = () => {
@@ -85,7 +86,7 @@ export const Contact = () => {
 
   return (
     <div className="contact-page container" style={{ maxWidth: '1100px', margin: '0 auto', padding: '40px 20px' }}>
-      <SEO title="Contact Us - Best Lolly Shop" description="Get in touch with Best Lolly Shop. Submit queries about wholesale lollies, corporate gifts, and bulk orders." />
+      <SEO title={STATIC_PAGE_SEO.contact.title} description={STATIC_PAGE_SEO.contact.description} />
       
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '30px' }} className="contact-grid-layout">
         

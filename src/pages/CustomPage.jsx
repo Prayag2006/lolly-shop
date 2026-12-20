@@ -35,7 +35,8 @@ export const CustomPage = () => {
       <div className="custom-cms-page container">
         <SEO 
           title={`${matchedPage.seoTitle || matchedPage.title} - Best Lolly Shop NZ`} 
-          description={matchedPage.seoDescription || `Read ${matchedPage.title} at Best Lolly Shop NZ.`} 
+          description={matchedPage.seoDescription || `Read ${matchedPage.title} at Best Lolly Shop NZ.`}
+          canonicalUrl={`/${cleanSlug}`}
         />
         <div className="glass-card custom-cms-card">
           <h1>{matchedPage.title}</h1>
@@ -51,7 +52,7 @@ export const CustomPage = () => {
   // Fallback 404 for non-existent dynamic pages
   return (
     <div className="custom-cms-page container">
-      <SEO title="Page Not Found - Best Lolly Shop NZ" description="The requested page could not be found." />
+      <SEO title="Page Not Found - Best Lolly Shop NZ" description="The requested page could not be found." noindex />
       <div className="glass-card custom-cms-card not-found-card">
         <div className="not-found-icon">🍬</div>
         <h1>404 - Sweet Page Not Found</h1>
