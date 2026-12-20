@@ -254,6 +254,28 @@ export const StoreProvider = ({ children }) => {
     }
   }, [currentUser?.role]);
 
+  // Signed-in customers: load only their own orders (GET /api/my-orders, which checks the
+  // session token) for the Profile page's order history. The full list at /api/orders is
+  // staff-only and is loaded by the effect above. Signing out clears whatever orders this
+  // browser was holding.
+  const currentRole = currentUser?.role;
+  const currentEmail = currentUser?.email;
+  useEffect(() => {
+    if (currentRole && currentRole !== 'user') return;
+    setOrders([]);
+    if (currentRole !== 'user' || !currentEmail) return;
+    let cancelled = false;
+    fetch('/api/my-orders')
+      .then(res => res.json())
+      .then(data => {
+        if (!cancelled && Array.isArray(data)) setOrders(data);
+      })
+      .catch(err => console.error('Error fetching your orders:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [currentRole, currentEmail]);
+
   // Real-time polling:
   // Shoppers refresh storefront periodically without hammering the database.
   // Admin-only polling runs strictly when staff/admin is logged in.
@@ -318,6 +340,59 @@ export const StoreProvider = ({ children }) => {
       console.error('Error updating settings:', err);
       throw err;
     }
+  };
+
+  // Saves the festival themes from the admin panel (which festival is on, each festival's
+  // extras and its pop-up). It calls its own small endpoint so only the `festivalThemes` field
+  // is written — the rest of the settings are never re-sent, which means a stale copy in this
+  // browser can't overwrite anything else.
+  const updateFestivalThemes = async (nextThemes) => {
+    const res = await fetch('/api/settings/festival-themes', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-User-Role': currentUser?.role || '',
+        'X-User-Permissions': JSON.stringify(currentUser?.permissions || [])
+      },
+      body: JSON.stringify(nextThemes)
+    });
+
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      // Not JSON (e.g. a proxy error page) — handled just below as a failed save.
+    }
+    if (res.status === 401 || res.status === 403) {
+      // The server only trusts the signed session token it issued at login. The admin screens
+      // can still be open without a valid one: the token expires after 7 days while the saved
+      // login stays in this browser, and the offline/demo login never gets a token at all.
+      // Flag it so the screen can offer "log in again" instead of a cryptic permission error.
+      const err = new Error('The server refused the change because this browser is not signed in with a valid admin session.');
+      err.code = 'NOT_SIGNED_IN';
+      throw err;
+    }
+    if (!res.ok || !data?.festivalThemes) {
+      throw new Error(data?.message || `Could not save the festival themes (HTTP ${res.status})`);
+    }
+
+    const saved = data.festivalThemes;
+    setSettings(prev => ({ ...prev, festivalThemes: saved }));
+    try {
+      const cached = JSON.parse(localStorage.getItem('lollyshop_cached_settings') || 'null');
+      if (cached && typeof cached === 'object') {
+        localStorage.setItem('lollyshop_cached_settings', JSON.stringify({ ...cached, festivalThemes: saved }));
+      }
+    } catch {
+      // The local cache is only a speed-up for the next page load; safe to skip if unavailable.
+    }
+
+    // /api/settings is served with a 60s browser cache. Re-request it bypassing that cache so
+    // this browser's stored copy is replaced too — otherwise the next page load here could
+    // briefly fall back to the old festival state.
+    fetch('/api/settings', { cache: 'reload' }).catch(() => {});
+
+    return saved;
   };
 
   const fetchProducts = async () => {
@@ -1065,95 +1140,102 @@ export const StoreProvider = ({ children }) => {
     const u = String(username || '').trim().toLowerCase();
     const p = String(password || '').trim();
 
+    // True only when the request never got an answer from the shop's API: the fetch itself
+    // failed (offline, server down), or a proxy in front of it replied with a non-JSON error
+    // page (e.g. 502/504 from Caddy, or the empty 500 Vite's dev proxy sends when the API
+    // isn't running). Any JSON answer came from the API itself and is final.
+    let backendUnreachable = false;
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: u, password: p })
       });
-      let data;
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
-        data = await res.json();
-      } else {
-        data = { success: false };
-      }
-      if (data && data.success && data.user) {
-        setAuthToken(data.token || null);
-        setCurrentUser(data.user);
-        return { success: true, user: data.user };
-      }
-      if (data && data.message && res.ok) {
-        return { success: false, message: data.message };
-      }
-    } catch (error) {
-      console.warn('Backend API login notice, executing seamless client login fallback:', error);
-    }
-
-    // Offline/demo fallback used only when the backend is unreachable. This never issues a
-    // session token, so it cannot grant real access to protected admin API endpoints — it just
-    // lets the local UI render as a demo session. Only exact, known demo passwords are accepted;
-    // do NOT widen this to "any password of length N" as that previously allowed anyone to log
-    // in as admin from the browser bundle.
-    if (u === 'admin' || u === 'admin@lollyshop.co.nz') {
-      if (p === 'admin' || p === 'admin123' || p === 'lollyshop2026') {
-        const adminUser = {
-          name: 'Lolly Shop Admin',
-          email: 'admin@lollyshop.co.nz',
-          role: 'admin',
-          permissions: ['dashboard', 'products', 'orders', 'customers', 'settings', 'promotions', 'analytics', 'content']
+        const data = await res.json().catch(() => null);
+        if (data && data.success && data.user) {
+          setAuthToken(data.token || null);
+          setCurrentUser(data.user);
+          return { success: true, user: data.user };
+        }
+        // The server answered and said no (wrong password, unknown user, server error).
+        // Never fall through to the demo login below after a rejection.
+        return {
+          success: false,
+          message: (data && data.message) || 'Invalid username or password. Please check your credentials.'
         };
+      }
+      if (res.status < 500) {
+        return { success: false, message: 'Could not sign in right now. Please try again in a moment.' };
+      }
+      backendUnreachable = true;
+    } catch (error) {
+      console.warn('Could not reach the login server:', error);
+      backendUnreachable = true;
+    }
+
+    // Development-only offline/demo fallback, used only when the backend could not be reached
+    // at all (see backendUnreachable above). Production builds never include it: there
+    // import.meta.env.DEV is false and the bundler drops this whole block. It never issues a
+    // session token, so it cannot grant real access to protected admin API endpoints — it just
+    // lets the local UI render as a demo session. Only exact, known demo passwords are
+    // accepted; do NOT widen this to "any password of length N".
+    if (import.meta.env.DEV && backendUnreachable) {
+      if (u === 'admin' || u === 'admin@lollyshop.co.nz') {
+        if (p === 'admin' || p === 'admin123' || p === 'lollyshop2026') {
+          const adminUser = {
+            name: 'Lolly Shop Admin',
+            email: 'admin@lollyshop.co.nz',
+            role: 'admin',
+            permissions: ['dashboard', 'products', 'orders', 'customers', 'settings', 'promotions', 'analytics', 'content']
+          };
+          setAuthToken(null);
+          setCurrentUser(adminUser);
+          return { success: true, user: adminUser };
+        } else {
+          return { success: false, message: 'Invalid password for admin user' };
+        }
+      }
+
+      if (u === 'user' || u === 'john@gmail.com') {
+        const normalUser = { name: 'John Doe', email: 'john@gmail.com', role: 'user' };
         setAuthToken(null);
-        setCurrentUser(adminUser);
-        return { success: true, user: adminUser };
-      } else {
-        return { success: false, message: 'Invalid password for admin user' };
+        setCurrentUser(normalUser);
+        return { success: true, user: normalUser };
       }
     }
 
-    if (u === 'user' || u === 'john@gmail.com') {
-      const normalUser = { name: 'John Doe', email: 'john@gmail.com', role: 'user' };
-      setAuthToken(null);
-      setCurrentUser(normalUser);
-      return { success: true, user: normalUser };
-    }
-
-    return { success: false, message: 'Invalid username or password. Please check your credentials.' };
+    return { success: false, message: 'Could not reach the server to sign you in. Please check your connection and try again.' };
   };
 
+  // googleUser: { idToken, displayName } from a completed Firebase Google sign-in. The server
+  // only accepts the Firebase ID token (it verifies Google's signature and reads the email from
+  // it), so there is no way to sign in by typing an email address, and no offline fallback.
   const loginWithGoogle = async (googleUser) => {
-    const email = googleUser?.email;
-    const name = googleUser?.displayName || googleUser?.name || (email ? email.split('@')[0] : 'Google User');
-    if (!email) {
-      return { success: false, message: 'Google account email address is required.' };
+    const idToken = googleUser?.idToken;
+    const name = googleUser?.displayName || googleUser?.name || '';
+    if (!idToken) {
+      return { success: false, message: 'Google sign-in did not complete. Please try again.' };
     }
 
     try {
       const res = await fetch('/api/auth/google-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email })
+        body: JSON.stringify({ idToken, name })
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) {
-          setAuthToken(data.token || null);
-          setCurrentUser(data.user);
-          return { success: true, user: data.user };
-        }
-        return { success: false, message: data.message || 'Google authentication failed' };
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data.user) {
+        setAuthToken(data.token || null);
+        setCurrentUser(data.user);
+        return { success: true, user: data.user };
       }
+      return { success: false, message: data?.message || 'Google sign-in failed. Please try again.' };
     } catch (error) {
-      console.warn('Backend server connection un-reachable for Google Login, logging in locally:', error);
+      console.warn('Could not reach the server for Google sign-in:', error);
+      return { success: false, message: 'Could not reach the server to sign you in. Please check your connection and try again.' };
     }
-
-    // Fail-Safe Fallback: Authenticate user session instantly (offline demo only — never
-    // grants the 'admin' role locally; role is decided by the server, which is the only
-    // place account privileges are actually enforced).
-    const fallbackUser = { name, email, role: 'user' };
-    setAuthToken(null);
-    setCurrentUser(fallbackUser);
-    return { success: true, user: fallbackUser };
   };
 
   const updateProfile = async (profileData) => {
@@ -1819,6 +1901,7 @@ export const StoreProvider = ({ children }) => {
         deleteTestimonial,
         settings,
         updateSettings,
+        updateFestivalThemes,
         updateProductQuantity,
         updateOrderDelivery,
         removeOrderItem,

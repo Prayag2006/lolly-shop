@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 60">
+  <!-- A lit diya (clay oil lamp) that sits on the corner of the header logo. -->
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffd54a" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#ffd54a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="clay" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e07a2f"/>
+      <stop offset="1" stop-color="#a8481a"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ff7a00"/>
+      <stop offset=".6" stop-color="#ffc533"/>
+      <stop offset="1" stop-color="#fff3b0"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="19" r="19" fill="url(#glow)"/>
+  <path d="M32 3 C38 12 40 19 36.5 25 C34.5 28.5 29.5 28.5 27.5 25 C24 19 26 12 32 3 Z" fill="url(#flame)"/>
+  <path d="M32 14 C34.5 18 35 21 33.5 23.5 C32.7 25 31.3 25 30.5 23.5 C29 21 29.5 18 32 14 Z" fill="#fff7cf"/>
+  <path d="M8 32 Q32 26 56 32 Q54 50 32 54 Q10 50 8 32 Z" fill="url(#clay)"/>
+  <ellipse cx="32" cy="32" rx="24" ry="5" fill="#f2a65a"/>
+  <ellipse cx="32" cy="32" rx="19" ry="3.2" fill="#7a3210"/>
+  <circle cx="20" cy="42" r="1.8" fill="#ffd54a"/>
+  <circle cx="32" cy="45" r="1.8" fill="#ffd54a"/>
+  <circle cx="44" cy="42" r="1.8" fill="#ffd54a"/>
+</svg>

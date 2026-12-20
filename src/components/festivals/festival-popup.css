@@ -1,0 +1,52 @@
+/* Festival offer pop-up (FestivalPopup.jsx).
+   The card, text, coupon box and button are the shop's normal promotion pop-up styles
+   (PromoModal.css); this file only adds the festive banner across the top. */
+
+/* The banner runs edge to edge, so it cancels the card's 32px padding on three sides. */
+.festival-popup-art {
+  position: relative;
+  z-index: 1;
+  margin: -32px -32px 22px;
+  padding: 30px 0 22px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 16px;
+  font-size: 42px;
+  line-height: 1;
+  user-select: none;
+}
+
+/* The middle picture is the big one. */
+.festival-popup-art span:nth-child(2) {
+  font-size: 60px;
+}
+
+.festival-popup-christmas .festival-popup-art {
+  background: linear-gradient(135deg, #fee2e2 0%, #fef9f0 50%, #dcfce7 100%);
+}
+
+.festival-popup-diwali .festival-popup-art {
+  background: linear-gradient(135deg, #fef3c7 0%, #fde2e4 55%, #ede9fe 100%);
+}
+
+.festival-popup-easter .festival-popup-art {
+  background: linear-gradient(135deg, #fce7f3 0%, #e0f2fe 55%, #dcfce7 100%);
+}
+
+/* "15% off with code" reads as the headline of the coupon box. */
+.festival-popup-card .promo-code-label {
+  font-size: 12px;
+  color: var(--color-primary);
+}
+
+@media (max-width: 480px) {
+  .festival-popup-art {
+    font-size: 34px;
+    padding: 26px 0 18px;
+  }
+
+  .festival-popup-art span:nth-child(2) {
+    font-size: 48px;
+  }
+}

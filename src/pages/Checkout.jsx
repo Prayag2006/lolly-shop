@@ -319,18 +319,11 @@ export const Checkout = () => {
         setCouponSuccess(`${validOffer.code} applied! ${validOffer.discountValue || 10}% discount subtracted.`);
       }
     } else if (couponCode.toUpperCase() === 'SWEET10') {
+      // The one built-in code (advertised in the default announcement bar). It must match
+      // resolveCouponDiscount in server.js, which decides the discount actually charged.
       setDiscountPercent(10);
       setCouponSuccess('SWEET10 coupon applied! 10% discount subtracted.');
     } else {
-      const sweetMatch = couponCode.toUpperCase().match(/^(?:SWEET|SAVE|DISCOUNT)(\d+)$/);
-      if (sweetMatch) {
-        const pct = parseInt(sweetMatch[1], 10);
-        if (pct > 0 && pct <= 100) {
-          setDiscountPercent(pct);
-          setCouponSuccess(`${couponCode.toUpperCase()} applied! ${pct}% discount subtracted.`);
-          return;
-        }
-      }
       setCouponError('Invalid coupon code. Please try again.');
     }
   };
@@ -1019,7 +1012,7 @@ export const Checkout = () => {
               <div style={{ display: 'flex', gap: '15px', justifyContent: 'center', marginTop: '25px', flexWrap: 'wrap' }}>
                 <button 
                   className="btn btn-primary" 
-                  onClick={() => navigate(`/track-order/${placedOrderDetails.id}`)}
+                  onClick={() => navigate(`/track-order/${placedOrderDetails.id}${placedOrderDetails.trackingToken ? `?code=${encodeURIComponent(placedOrderDetails.trackingToken)}` : ''}`)}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #00f2fe 0%, #4facfe 100%)', border: 'none', boxShadow: '0 6px 18px rgba(79, 172, 254, 0.35)' }}
                 >
                   <span>Track Delivery Live 🚚</span>

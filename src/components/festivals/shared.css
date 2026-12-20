@@ -1,0 +1,104 @@
+/* =============================================================================
+   Festival themes — pieces every festival shares
+   -----------------------------------------------------------------------------
+   Nothing here (or in christmas.css / diwali.css / easter.css) affects the normal
+   site. Decorations are scoped to `html.festival-<name>`, the class
+   FestivalTheme.jsx adds while that festival is switched on in
+   Admin → Festival Themes, or to elements it renders only while a festival is on.
+
+   A festival only ADDS decorations. It deliberately leaves the shop's own colours
+   alone: buttons, headings, announcement bars and every section keep the brand
+   colours set in the admin panel.
+   ============================================================================= */
+
+
+/* ── "Sky": things that drift down over the page (snow, petals) or twinkle behind it ── */
+/* Purely decorative: never catches clicks. z-index 90 puts it above the page content but
+   below the header (z-index 100) — so the menus that open from the header stay perfectly
+   readable — and below everything that opens on top of the page (product pop-up, promo
+   pop-up, cookie banner, cart drawer, chat). */
+
+.festival-sky {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 90;
+}
+
+/* Outer element falls, inner element sways — two transforms that would otherwise clash. */
+.festival-fall {
+  position: absolute;
+  top: -40px;
+  line-height: 0;
+  will-change: transform;
+  animation: festivalFall linear infinite;
+}
+
+.festival-sway {
+  display: block;
+  animation: festivalSway ease-in-out infinite alternate;
+}
+
+@keyframes festivalFall {
+  from { transform: translateY(0); }
+  to { transform: translateY(calc(100vh + 80px)); }
+}
+
+@keyframes festivalSway {
+  from { transform: translateX(-14px) rotate(0deg); }
+  to { transform: translateX(14px) rotate(160deg); }
+}
+
+
+/* ── "Ground": the strip along the bottom edge of the screen ── */
+/* --fx-scale shrinks whatever lives there on phones. Same layer as the sky. */
+
+.festival-ground {
+  --fx-scale: 1;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 90;
+}
+
+
+/* ── Phones, reduced motion, print ── */
+
+@media (max-width: 768px) {
+  .festival-ground {
+    --fx-scale: 0.68;
+  }
+
+  /* Half as many falling pieces on small screens. */
+  .festival-fall:nth-child(n + 29) {
+    display: none;
+  }
+}
+
+/* Visitors who ask their device for less motion get the decorations, but nothing that moves:
+   no falling pieces, no characters crossing the screen, and a ground strip that sits still. */
+@media (prefers-reduced-motion: reduce) {
+  .festival-sky,
+  .festival-mover {
+    display: none;
+  }
+
+  .festival-ground,
+  .festival-ground * {
+    animation: none !important;
+  }
+}
+
+@media print {
+  .festival-sky,
+  .festival-ground {
+    display: none;
+  }
+}
